@@ -1,8 +1,9 @@
 import { Fragment, useMemo, useState } from 'react'
-import { MAX_BODIES, worldInSystem } from '../lib/systems'
+import { MAX_BODIES, editableCopy, hasRoom, moonHosts, worldInSystem } from '../lib/systems'
 import { buildCatalog, matchesQuery, type CatalogKind, type CatalogWorld } from '../lib/catalog'
 import type { SavedSystem, SavedWorld } from '../lib/api'
-import type { SystemDef } from '../engine/types'
+import { PRESETS } from '../data/presets'
+import type { PresetKey, SystemDef } from '../engine/types'
 import { Chip, Field } from './ui'
 
 interface Props {
@@ -19,6 +20,8 @@ interface Props {
   systems: SavedSystem[]
   onAdd: (w: SavedWorld, target?: SavedSystem | null) => void
   addedSlug: string | null
+  /** Roll a satellite of this type into orbit around the system's body at this index. */
+  onCreateMoon: (hostIndex: number, preset?: PresetKey) => void
 }
 
 /**
@@ -33,12 +36,18 @@ interface Props {
 export function WorldsPanel(props: Props) {
   const {
     worlds, loading, error, onOpen, onCopyLink, copiedSlug, system, systems, onAdd, addedSlug,
+    onCreateMoon,
   } = props
 
   const [targetSlug, setTargetSlug] = useState('')
   const [confirmSlug, setConfirmSlug] = useState<string | null>(null)
   const [category, setCategory] = useState<CatalogKind | 'all'>('all')
   const [query, setQuery] = useState('')
+  // Held by name rather than by index: the system on screen can be edited or
+  // swapped between renders, and an index would quietly come to mean a
+  // different body without the select ever looking wrong.
+  const [moonHostName, setMoonHostName] = useState('')
+  const [moonType, setMoonType] = useState<PresetKey | ''>('')
 
   const catalog = useMemo(() => buildCatalog(worlds), [worlds])
 
@@ -54,6 +63,16 @@ export function WorldsPanel(props: Props) {
 
   const total = catalog.reduce((n, g) => n + g.worlds.length, 0)
   const found = shown.reduce((n, g) => n + g.worlds.length, 0)
+
+  /*
+   * Making a moon aims at the system on the Systems tab, the way the ☾ button
+   * over there does — a satellite has to orbit something, and that something
+   * has to be a body of a real system rather than a name typed into a box.
+   */
+  const hosts = useMemo(() => moonHosts(system), [system])
+  const host = hosts.find((h) => h.name === moonHostName) ?? hosts[0] ?? null
+  // The same test `addMoon` applies, on the copy it would actually add to.
+  const systemFull = !hasRoom(editableCopy(system))
 
   // Add aims at the chosen destination: the system currently on the Systems
   // tab by default, or any system saved from this browser.
@@ -168,6 +187,69 @@ export function WorldsPanel(props: Props) {
             {group.label} <span className="catalog-count">{group.worlds.length}</span>
           </div>
           <div className="note">{group.note}</div>
+
+          {/* A moon is the one kind of world you cannot simply start: it has
+              to orbit a planet, so the maker asks which before it rolls one. */}
+          {group.key === 'moon' && (
+            <div className="moon-maker">
+              <div className="note">
+                <strong>Make one of your own.</strong> A moon is a world that orbits a planet
+                rather than a star, so unlike a new world it needs somewhere to be. Pick a host in{' '}
+                <strong>{system.name}</strong> and the satellite lands in orbit there and opens in
+                the builder, ready to sculpt.{' '}
+                {hosts.length === 0
+                  ? `${system.name} has nothing to orbit yet — put a planet in it on the Systems tab first.`
+                  : systemFull
+                    ? `That system is full — ${MAX_BODIES} worlds is the limit.`
+                    : system.origin !== 'custom'
+                      ? `${system.name} is read-only, so the moon lands in an editable copy of it that is yours to keep.`
+                      : 'Open Systems when you want to move it to another planet.'}
+              </div>
+
+              {hosts.length > 0 && (
+                <>
+                  <Field label="Orbiting">
+                    <select
+                      aria-label="Planet the new moon orbits"
+                      value={host?.name ?? ''}
+                      onChange={(e) => setMoonHostName(e.target.value)}
+                    >
+                      {hosts.map((h) => (
+                        <option key={h.name} value={h.name}>
+                          {h.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+
+                  <Field label="Kind of moon">
+                    <select
+                      aria-label="Kind of moon to make"
+                      value={moonType}
+                      onChange={(e) => setMoonType(e.target.value as PresetKey | '')}
+                    >
+                      <option value="">Any kind — surprise me</option>
+                      {PRESETS.map((p) => (
+                        <option key={p.key} value={p.key}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+
+                  <button
+                    className="btn-primary"
+                    type="button"
+                    disabled={systemFull || !host}
+                    aria-label={host ? `Make a moon orbiting ${host.name}` : 'Make a moon'}
+                    onClick={() => host && onCreateMoon(host.index, moonType || undefined)}
+                  >
+                    Make a moon
+                  </button>
+                </>
+              )}
+            </div>
+          )}
 
           {group.worlds.map((w) => (
             <Fragment key={w.id}>

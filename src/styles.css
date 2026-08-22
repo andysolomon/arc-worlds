@@ -284,6 +284,10 @@ input[type='range']:disabled { opacity: 0.42; }
    scroll already spaces the groups apart; this spaces the cards inside one. */
 .catalog-group { display: flex; flex-direction: column; gap: 8px; }
 .catalog-group .note { margin-bottom: 2px; }
+/* The moon maker sits inside the Moons group: two choices and a button, spaced
+   like the cards it sits above rather than crowding against them. */
+.moon-maker { display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px; }
+
 .catalog-count {
   display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px;
   background: var(--line); color: var(--ink-2); font-size: 10px; letter-spacing: 0;

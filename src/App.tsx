@@ -487,6 +487,40 @@ export default function App() {
     setSavedSystemSlug(null)
   }, [])
 
+  /**
+   * Make a moon from Worlds home, and land in the builder with it.
+   *
+   * The ☾ button on the Systems tab rolls a satellite and leaves it in orbit;
+   * this is the Worlds-home half of the same thing, and it has to end where
+   * starting a new world of any other type ends — in the sculptor, with the
+   * sliders. So the new system is built here rather than inside the updater:
+   * the moon has to be found in it before it can be opened, and `addMoon`
+   * sorts the bodies by distance, so its index is not knowable in advance.
+   */
+  const createMoon = useCallback((hostIndex: number, preset?: PresetKey) => {
+    const seed = (Math.random() * 99_999) | 0
+    const next = addMoon(system, hostIndex, preset, seed)
+    // Refused — a full system, or a parent that is itself a satellite. Say
+    // nothing and change nothing rather than pretending a world was made.
+    if (next === system) return
+    const index = next.bodies.findIndex((b) => b.orbits && b.params.seed === seed)
+    const moon = index === -1 ? null : next.bodies[index]
+    if (!moon) return
+
+    setSystem(next)
+    setSavedSystemSlug(null)
+    setParams(sanitize(moon.params))
+    setName(moon.name)
+    setSelectedBodyIndex(index)
+    setScan(null)
+    setSavedSlug(null)
+    setWorldLocked(false)
+    setView('single')
+    setTab('worlds')
+    setWorldsView('build')
+    if (window.location.pathname.startsWith('/w/')) window.history.replaceState(null, '', '/')
+  }, [system])
+
   const duplicateWorld = useCallback((i: number) => {
     setSystem((s) => duplicateBody(s, i))
     setSavedSystemSlug(null)
@@ -845,6 +879,7 @@ export default function App() {
                     systems={systems}
                     onAdd={addSavedWorld}
                     addedSlug={addedSlug}
+                    onCreateMoon={createMoon}
                   />
                 </Suspense>
               )}
