@@ -7,6 +7,18 @@ const dist = resolve(root, 'dist')
 const budgetPath = resolve(root, 'performance-budget.json')
 const outputPath = resolve(root, '.artifacts/performance/bundle.json')
 
+/*
+ * The budget is a claim about the bundle, so the measurement has to be one too.
+ *
+ * gzip output depends on who compresses it: the same entry chunk, byte for
+ * byte, measured 253,998 B under one Bun and 256,119 B under the `latest` Bun
+ * on CI — a 0.8% swing with no code behind it, enough to fail a gate 35 bytes
+ * from its limit without anybody having changed anything. So this runs under
+ * Node against real zlib, and names the level rather than inheriting whatever
+ * the runtime happens to default to.
+ */
+const GZIP = { level: 6 }
+
 const budget = JSON.parse(await readFile(budgetPath, 'utf8')).bundle
 const html = await readFile(resolve(dist, 'index.html'), 'utf8')
 const entryMatch = html.match(/<script[^>]+src="([^"]+\.js)"/)
@@ -39,14 +51,14 @@ const lazyNames = assetNames.filter(
 )
 const lazy = await Promise.all(lazyNames.map(async (name) => {
   const path = resolve(dist, 'assets', name)
-  return { name, gzipBytes: gzipSync(await readFile(path)).byteLength }
+  return { name, gzipBytes: gzipSync(await readFile(path), GZIP).byteLength }
 }))
 
 const result = {
   entry: {
     name: entryName,
     rawBytes: entry.byteLength,
-    gzipBytes: gzipSync(entry).byteLength,
+    gzipBytes: gzipSync(entry, GZIP).byteLength,
   },
   workers,
   lazy,

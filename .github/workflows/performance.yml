@@ -27,6 +27,13 @@ jobs:
         with:
           bun-version: latest
 
+      # The bundle gate compresses with Node's zlib rather than the runtime's,
+      # so pin the runtime: `bun-version: latest` moves the measurement every
+      # time Bun ships a new compressor. See scripts/check-bundle-size.mjs.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
       - run: bun install --frozen-lockfile
 
       - name: Install Playwright browser

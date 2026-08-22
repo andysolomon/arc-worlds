@@ -397,6 +397,22 @@ export function addMoon(
   return { ...s, bodies: sortByDistance([...s.bodies, body]) }
 }
 
+/**
+ * The bodies in a system that could take a moon, with the index `addMoon`
+ * wants.
+ *
+ * `addMoon` already refuses a parent that is itself a satellite — one level of
+ * orbit is what the renderer draws — but a chooser has to know that before the
+ * click rather than after it. Indices are into `def.bodies` so the answer stays
+ * usable against the system it was asked about.
+ */
+export function moonHosts(def: SystemDef): Array<{ index: number; name: string }> {
+  return def.bodies
+    .map((b, index) => ({ index, name: b.name, orbits: b.orbits }))
+    .filter((b) => !b.orbits)
+    .map(({ index, name }) => ({ index, name }))
+}
+
 /** A first moon sits a few planet-radii out, where real ones tend to. */
 function nextMoonDistance(parent: SystemBody): number {
   const km = parent.radius * 6371 * 8

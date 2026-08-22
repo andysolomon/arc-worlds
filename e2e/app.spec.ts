@@ -291,6 +291,50 @@ test('opening a catalog world lands in the builder with the right lock', async (
   await expect(page.getByLabel('World name')).toBeEnabled()
 })
 
+/**
+ * A moon is the one world Worlds home could not make.
+ *
+ * Every other card either opens a world or starts one, but a satellite has to
+ * orbit a planet — so before this the only way to get one was the ☾ button on
+ * the Systems tab, which rolls a random world and leaves it there. The maker
+ * under Moons asks the one extra question a moon needs and then ends where
+ * starting any other new world ends: in the builder, editable.
+ */
+test('Worlds home makes a moon, in orbit and in the builder', async ({ page }) => {
+  await page.route('**/api/worlds*', (r) => r.abort())
+  await page.goto('/')
+  await openWorldTool(page, 'Browse')
+  await page.getByRole('button', { name: 'Moons', exact: true }).click()
+
+  // The Solar System is read-only, so the maker says what adding to it means
+  // rather than silently editing a reference.
+  await expect(page.getByText('the moon lands in an editable copy of it')).toBeVisible()
+
+  await page.getByLabel('Planet the new moon orbits').selectOption('Jupiter')
+  await page.getByLabel('Kind of moon to make').selectOption('ice')
+  await page.getByRole('button', { name: 'Make a moon orbiting Jupiter' }).click()
+
+  // It lands in the builder as a world of your own, not as a reference.
+  await expect(page.getByRole('button', { name: 'Build', exact: true })).toHaveAttribute(
+    'aria-pressed', 'true',
+  )
+  const nameField = page.getByLabel('World name')
+  await expect(nameField).toBeEnabled()
+  const moon = await nameField.inputValue()
+  expect(moon.length).toBeGreaterThan(0)
+  await awaitGeometry(page)
+
+  // And it is a moon rather than a tenth planet: the system now holds it, in
+  // orbit around the planet that was asked for.
+  await openSystems(page)
+  await expect(page.getByLabel(`What ${moon} orbits`)).toHaveValue('Jupiter')
+  // Jupiter kept the three it already had, so this is a fourth satellite
+  // rather than one of them renamed.
+  for (const kept of ['Io', 'Europa', 'Ganymede']) {
+    await expect(page.getByLabel(`What ${kept} orbits`)).toHaveValue('Jupiter')
+  }
+})
+
 test('settings are reachable from either tab and remembered', async ({ page }) => {
   await page.goto('/')
   // Not in the Systems panel any more — they belong to the browser, and the

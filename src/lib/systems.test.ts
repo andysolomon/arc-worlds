@@ -9,7 +9,7 @@ import { CURRENT_GENERATOR_VERSION, LEGACY_GENERATOR_VERSION } from '../engine/t
 import {
   A_MAX, A_MIN, MASS_MAX, MASS_MIN, MAX_BODIES, STAR_KINDS,
   addMoon, addRolledWorld, addWorld, bodyFromWorld, dayFor, duplicateBody,
-  duplicateSystem, emptySystem, hasRoom, nextDistance, removeBodyAt, retime,
+  duplicateSystem, emptySystem, hasRoom, moonHosts, nextDistance, removeBodyAt, retime,
   rollSystem, sanitizeSystem, satPeriodFor, setParent, sortByDistance,
   worldInSystem,
 } from './systems'
@@ -548,6 +548,21 @@ describe('building your own moons', () => {
     expect(satPeriodFor(0.002569, 1, false) * 365.25).toBeCloseTo(27.3, 0)
     // A bigger planet pulls harder, so the same orbit comes round sooner.
     expect(satPeriodFor(0.002569, 4, false)).toBeLessThan(satPeriodFor(0.002569, 1, false))
+  })
+
+  it('offers exactly the bodies a moon could orbit, with usable indices', () => {
+    // What the moon maker on Worlds home asks before it offers a host: the
+    // planets, and never a satellite, since addMoon would refuse one anyway.
+    const d = addMoon(twoWorlds(), 0)
+    const hosts = moonHosts(d)
+    expect(hosts.map((h) => h.name)).toEqual(
+      d.bodies.filter((b) => !b.orbits).map((b) => b.name),
+    )
+    // The index has to address the same system it was asked about — the
+    // sort in addMoon moves bodies around, so a stale one aims at a stranger.
+    for (const h of hosts) expect(d.bodies[h.index].name).toBe(h.name)
+    // And every one of them is a host addMoon will actually accept.
+    for (const h of hosts) expect(addMoon(d, h.index)).not.toBe(d)
   })
 
   it('refuses moons of moons, in both directions', () => {
