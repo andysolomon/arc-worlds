@@ -32,9 +32,10 @@ async function awaitGeometry(page: Page): Promise<void> {
 }
 
 /** Open one tool inside the consolidated Worlds workspace. */
-async function openWorldTool(page: Page, tool: 'Build' | 'Analyze' | 'Browse'): Promise<void> {
+async function openWorldTool(page: Page, tool: 'Sculpt' | 'Scan' | 'Browse'): Promise<void> {
   await page.getByRole('tab', { name: 'Worlds' }).click()
-  await page.getByRole('button', { name: tool, exact: true }).click()
+  if (tool === 'Scan') await page.getByRole('button', { name: 'Observe', exact: true }).click()
+  if (tool !== 'Browse') await page.getByRole('button', { name: tool, exact: true }).click()
 }
 
 /**
@@ -98,14 +99,15 @@ test('Worlds is the single workspace for building, analysis, and saved worlds', 
   await expect(page.getByRole('tab', { name: 'Systems' })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Sculpt' })).toHaveCount(0)
   await expect(page.getByRole('tab', { name: 'Scan' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Build', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('button', { name: 'Analyze', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sculpt', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('button', { name: 'Scan', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Browse', exact: true })).toBeVisible()
 })
 
 test('the Worlds builder exposes fine terrain, layer, and bump controls', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByText('Terrain detail', { exact: true })).toBeVisible()
+  await page.getByRole('button', {name:'Sculpt',exact:true}).click()
+  await page.getByText('Terrain detail', { exact: true }).click()
   await expect(page.getByText('Layers', { exact: true })).toBeVisible()
   await expect(page.getByText('Bump Mapping', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Amplitude')).toBeVisible()
@@ -121,7 +123,8 @@ test('the Worlds builder exposes fine terrain, layer, and bump controls', async 
 
 test('layer edits invalidate the visible surface artifact', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByText('Terrain detail', { exact: true })).toBeVisible()
+  await page.getByRole('button', {name:'Sculpt',exact:true}).click()
+  await page.getByText('Terrain detail', { exact: true }).click()
   await expect.poll(() => page.locator('canvas').getAttribute('data-surface-artifact'), { timeout: 30_000 }).not.toBeNull()
 
   const before = await page.locator('canvas').getAttribute('data-surface-artifact')
@@ -155,14 +158,15 @@ test('pause lets the renderer go idle', async ({ page }) => {
 
 test('building a world updates its identity', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Ember' }).click()
+  await page.getByRole('button', { name: 'New world' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Ember' }).click()
   await expect(page.getByText(/ember world/)).toBeVisible()
 
   await page.getByLabel('World name').fill('Cinder')
   await expect(page.getByRole('heading', { name: 'Cinder' })).toBeVisible()
 })
 
-test('a Little Worlds original is read-only until it is cloned into Worlds', async ({ page }) => {
+test('an Arc Worlds original is read-only until it is cloned into Worlds', async ({ page }) => {
   await page.goto('/')
   await openSystems(page)
   await page.getByRole('button', { name: 'Duplicate & edit' }).click()
@@ -170,37 +174,34 @@ test('a Little Worlds original is read-only until it is cloned into Worlds', asy
   await page.getByRole('button', { name: /^Earth/ }).click()
 
   await expect(page.getByRole('tab', { name: 'Worlds' })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByText('Earth is a Little Worlds original.')).toBeVisible()
-  await expect(page.getByLabel('World name')).toBeDisabled()
-  await expect(page.getByLabel('Seed', { exact: true })).toBeDisabled()
-
-  const canonicalSeed = await page.getByLabel('Seed', { exact: true }).inputValue()
+  await expect(page.getByRole('heading', { name: 'Earth', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Observe' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByLabel('World name')).toHaveCount(0)
+  await expect(page.getByLabel('Seed', { exact: true })).toHaveCount(0)
+  const canonicalSeed = '4242'
+  await page.getByRole('button', { name: 'Sculpt' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Sculpt a copy of Earth?')
   await page.getByRole('button', { name: 'Clone Earth to build' }).click()
   await expect(page.getByRole('heading', { name: 'Earth Clone' })).toBeVisible()
   await expect(page.getByLabel('World name')).toBeEnabled()
   await expect(page.getByLabel('Seed', { exact: true })).toBeEnabled()
   await expect(page.getByLabel('Seed', { exact: true })).not.toHaveValue(canonicalSeed)
-  await expect(page.getByText('Earth is a Little Worlds original.')).toHaveCount(0)
+  await expect(page.getByText('Earth is an Arc Worlds original.')).toHaveCount(0)
 })
 
-test('the sidebar runs the whole height of the window', async ({ page }) => {
+test('the inspector fits below the workspace navigation', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('button', { name: 'Surprise me' })).toHaveCount(0)
-  await expect(page.locator('.panel')).toHaveCSS('margin-top', '0px')
-
-  // The header is inside the stage, beside the panel rather than above it, so
-  // the panel starts at the top of the window and ends at the bottom of it.
-  const box = await page.locator('.panel').boundingBox()
-  const viewport = page.viewportSize()
-  expect(box).not.toBeNull()
-  expect(box!.y).toBe(0)
-  expect(Math.round(box!.height)).toBe(viewport!.height)
+  await openWorldTool(page, 'Sculpt')
+  const panel = await page.locator('.panel').boundingBox()
+  const header = await page.locator('header').boundingBox()
+  expect(panel!.y).toBeGreaterThanOrEqual(header!.height)
+  expect(panel!.height + panel!.y).toBeLessThanOrEqual(page.viewportSize()!.height)
 })
 
 test('each tab pill is the way home to its own workspace', async ({ page }) => {
   await page.goto('/')
   // The Worlds pill does what a "‹ Worlds home" link inside the panel used to.
-  await expect(page.getByRole('button', { name: 'Worlds home' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Arc Worlds home' })).toBeVisible()
 
   // Systems takes the viewport to the system, not just the panel to its
   // controls: arriving on the body list would leave a single world on screen.
@@ -213,8 +214,8 @@ test('each tab pill is the way home to its own workspace', async ({ page }) => {
 
   // And Worlds brings back one world and the collection that holds it.
   await page.getByRole('tab', { name: 'Worlds' }).click()
-  await expect(page.getByRole('button', { name: 'Browse', exact: true })).toHaveAttribute(
-    'aria-pressed', 'true',
+  await expect(page.getByRole('tab', { name: 'Worlds' })).toHaveAttribute(
+    'aria-selected', 'true',
   )
   await expect(page.getByRole('heading', { name: 'Peachmoss' })).toBeVisible()
 })
@@ -265,24 +266,22 @@ test('Worlds home lists every world in the app, by category', async ({ page }) =
  * same world, same lock. A reference world you could overwrite from one door
  * and not the other would be a bug in whichever door was wrong.
  */
-test('opening a catalog world lands in the builder with the right lock', async ({ page }) => {
+test('existing worlds open in Observe and new types open in Sculpt', async ({ page }) => {
   await page.goto('/')
   await openWorldTool(page, 'Browse')
 
   await page.getByRole('button', { name: 'Open Europa' }).click()
   await expect(page.getByRole('heading', { name: 'Europa' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Build', exact: true })).toHaveAttribute(
-    'aria-pressed', 'true',
-  )
-  await expect(page.getByText('Europa is a Little Worlds original.')).toBeVisible()
-  await expect(page.getByLabel('World name')).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Observe', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByLabel('World name')).toHaveCount(0)
   await awaitGeometry(page)
 
-  // An invented world is nobody's reference, so it opens ready to edit.
+  // Invented worlds can switch straight into the studio.
   await openWorldTool(page, 'Browse')
   await page.getByRole('button', { name: 'Open Cinderpip' }).click()
+  await page.getByRole('button', { name: 'Sculpt', exact: true }).click()
   await expect(page.getByLabel('World name')).toBeEnabled()
-  await expect(page.getByText('is a Little Worlds original.')).toHaveCount(0)
+  await expect(page.getByText('is an Arc Worlds original.')).toHaveCount(0)
 
   // A world type is not a world yet: starting one rolls a fresh seed.
   await openWorldTool(page, 'Browse')
@@ -315,7 +314,7 @@ test('Worlds home makes a moon, in orbit and in the builder', async ({ page }) =
   await page.getByRole('button', { name: 'Make a moon orbiting Jupiter' }).click()
 
   // It lands in the builder as a world of your own, not as a reference.
-  await expect(page.getByRole('button', { name: 'Build', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Sculpt', exact: true })).toHaveAttribute(
     'aria-pressed', 'true',
   )
   const nameField = page.getByLabel('World name')
@@ -368,7 +367,7 @@ test('the spectrometer reports a real planet with its measured profile', async (
   await page.getByRole('button', { name: /Saturn/ }).click()
   await expect(page.getByRole('heading', { name: 'Saturn' })).toBeVisible()
 
-  await openWorldTool(page, 'Analyze')
+  await openWorldTool(page, 'Scan')
   await page.getByRole('button', { name: /Run spectrometer on Saturn/ }).click()
 
   // The sweep animation is deliberately ~2.1s before the reading lands.
@@ -437,7 +436,7 @@ test('a system built from your own worlds renders in orbit', async ({ page }) =>
   for (let i = 0; i < 3; i++) {
     await page.getByRole('button', { name: /^\+ Add/ }).click()
     await page.getByRole('tab', { name: 'Worlds' }).click()
-    await page.getByRole('button', { name: 'Build', exact: true }).click()
+    await page.getByRole('button', { name: 'Sculpt', exact: true }).click()
     await page.getByRole('button', { name: 'Random seed' }).click()
     await openSystems(page)
   }
@@ -540,7 +539,7 @@ test('moving Earth to the sixth-planet orbit freezes its water and biosphere', a
   await expect(page.getByRole('heading', { name: 'Earth' })).toBeVisible()
   await awaitGeometry(page)
 
-  await openWorldTool(page, 'Analyze')
+  await openWorldTool(page, 'Scan')
   await page.getByRole('button', { name: /Run spectrometer on Earth/ }).click()
   await expect(page.getByText(/globally frozen/)).toBeVisible({ timeout: 15_000 })
   await page.getByRole('button', { name: 'Surface & water' }).click()
@@ -795,7 +794,7 @@ test('Pluto is there, odd orbit and all, and scans as itself', async ({ page }) 
 
   // No photographic map exists for it, so the procedural renderer carries it —
   // and its measured identity survives that, all the way into the spectrometer.
-  await openWorldTool(page, 'Analyze')
+  await openWorldTool(page, 'Scan')
   await page.getByRole('button', { name: /Run spectrometer on Pluto/ }).click()
   await expect(page.getByText('Thin nitrogen, seasonally alive')).toBeVisible({ timeout: 15_000 })
 
@@ -890,16 +889,16 @@ test('an ancient world loads whole and scans as a reconstruction', async ({ page
   await openWorldTool(page, 'Browse')
   await page.getByRole('button', { name: 'Open Archean Earth' }).click()
   await expect(page.getByRole('heading', { name: 'Archean Earth' })).toBeVisible()
-  await expect(page.getByText(/archean world/)).toBeVisible()
+  await expect(page.getByText(/archean world/i)).toBeVisible()
 
   // The reconstruction says it is one, in its first breath.
-  await openWorldTool(page, 'Analyze')
+  await openWorldTool(page, 'Scan')
   await page.getByRole('button', { name: /Run spectrometer on Archean Earth/ }).click()
-  await expect(page.getByText('Reconstructed: anoxic, and orange')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Reconstructed · An oxygen-poor atmosphere')).toBeVisible({ timeout: 15_000 })
 
   // The biosignature verdict renders in the surface section, not the default.
   await page.getByRole('button', { name: 'Surface & water' }).click()
-  await expect(page.getByText('Alive, but not advertising')).toBeVisible()
+  await expect(page.getByText('Evidence of microbial life')).toBeVisible()
 })
 
 test('Pandora orbits Polyphemus, and is still a whole world', async ({ page }) => {
@@ -921,7 +920,7 @@ test('Pandora orbits Polyphemus, and is still a whole world', async ({ page }) =
   await page.getByRole('button', { name: /Pandora/ }).click()
   await expect(page.getByRole('heading', { name: 'Pandora' })).toBeVisible()
 
-  await openWorldTool(page, 'Analyze')
+  await openWorldTool(page, 'Scan')
   await page.getByRole('button', { name: /Run spectrometer on Pandora/ }).click()
   await expect(page.getByText('Fiction: rich air, wrong for us')).toBeVisible({ timeout: 15_000 })
 
@@ -954,7 +953,7 @@ test('satellites keep moving in orbit view and in the Worlds parent view', async
   expect(await moonPosition()).not.toBe(firstMoonPosition)
 
   await page.getByRole('tab', { name: 'Worlds' }).click()
-  await expect(page.getByRole('button', { name: 'Browse', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('tab', { name: 'Worlds' })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('the moons toggle drops every satellite from the orbit view', async ({ page }) => {
@@ -982,7 +981,8 @@ test('single worlds always use the detailed presentation with no tier control', 
 
 test('a gas giant keeps its specialized animated atmosphere without a tier choice', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Amber giant' }).click()
+  await page.getByRole('button', { name: 'New world' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Amber giant' }).click()
   expect(await settledTriangles(page)).toBeGreaterThan(10_000)
   await expect(page.getByRole('button', { name: /^(Auto|Flat|Detailed)$/ })).toHaveCount(0)
 })
@@ -1025,7 +1025,7 @@ test('a moon is a world you can visit and scan', async ({ page }) => {
 
   // It arrives as a world in its own right, scanning from measured prose
   // rather than from the sliders.
-  await openWorldTool(page, 'Analyze')
+  await openWorldTool(page, 'Scan')
   await page.getByRole('button', { name: /Run spectrometer on Europa/ }).click()
   await expect(page.getByText('Thin oxygen, made by radiation')).toBeVisible({ timeout: 15_000 })
 
@@ -1035,10 +1035,10 @@ test('a moon is a world you can visit and scan', async ({ page }) => {
 
   // The measured moon stays immutable. Its clone is a new icy world that can
   // be reseeded and no longer receives Europa's canonical reading.
-  await openWorldTool(page, 'Build')
+  await openWorldTool(page, 'Sculpt')
   await page.getByRole('button', { name: 'Clone Europa to build' }).click()
   await page.getByLabel('Seed', { exact: true }).fill('12345')
-  await openWorldTool(page, 'Analyze')
+  await openWorldTool(page, 'Scan')
   await page.getByRole('button', { name: /Run spectrometer on Europa/ }).click()
   await expect(page.getByText('Thin oxygen, made by radiation')).toHaveCount(0, { timeout: 15_000 })
 })
@@ -1101,6 +1101,7 @@ test('display choices survive a reload', async ({ page }) => {
 
 test('the offer to join a system is one the button keeps', async ({ page }) => {
   await page.goto('/')
+  await page.getByRole('button', {name:'Sculpt',exact:true}).click()
   // A freshly sculpted world belongs to nothing, so back has nowhere to go —
   // and offers a destination instead of a return.
   const back = page.locator('.btn-back')
@@ -1119,7 +1120,6 @@ test('the offer to join a system is one the button keeps', async ({ page }) => {
 })
 
 test('the planet in a moon\u2019s sky is a place you can travel to', async ({ page }) => {
-  test.slow() // the planet has to come round before it can be clicked
   await page.goto('/')
   await openSystems(page)
   await page.getByRole('button', { name: /Saturn/ }).click()
@@ -1128,11 +1128,10 @@ test('the planet in a moon\u2019s sky is a place you can travel to', async ({ pa
   await awaitGeometry(page)
 
   const box = (await page.locator('canvas').boundingBox())!
-  // Saturn wheels around Titan as the moon turns — one face always inward —
-  // so for part of every turn it is off the side of the view entirely. Wind
-  // time forward until it is somewhere clickable, then stop the clock so it
-  // is still there when the click lands. Where it is drawn is published for
-  // the same reason the frame counts are: the canvas cannot be read back.
+  // Stop the simulation before framing the pair. The parent should be
+  // in reach immediately, regardless of Titan's phase when paused.
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await page.getByRole('button', { name: 'Wide view' }).click()
   const drawnAt = async () => {
     const at = await page.evaluate(() => document.querySelector('canvas')?.dataset.parent)
     return at ? (at.split(',').map(Number) as [number, number]) : null
@@ -1140,9 +1139,7 @@ test('the planet in a moon\u2019s sky is a place you can travel to', async ({ pa
   const clickable = (at: [number, number] | null) =>
     !!at && at[0] > 80 && at[0] < box.width - 80 && at[1] > 80 && at[1] < box.height - 80
 
-  await page.getByRole('button', { name: '20×' }).click()
-  await expect.poll(async () => clickable(await drawnAt()), { timeout: 60_000 }).toBe(true)
-  await page.getByRole('button', { name: 'Pause' }).click()
+  await expect.poll(async () => clickable(await drawnAt())).toBe(true)
 
   const at = await drawnAt()
   // Stopped means stopped: whatever was in reach a moment ago still is.
@@ -1210,7 +1207,7 @@ test('the Moon stands in front of the sun, and the Earth wears the shadow', asyn
   // orbit precesses into line with the sunlight and the shadows start falling.
   const eclipses = () =>
     page.evaluate(() => Number(document.querySelector('canvas')?.dataset.eclipses ?? 0))
-  await page.getByRole('button', { name: '20×' }).click()
+  await page.getByLabel('Simulation speed').selectOption('20')
   await expect.poll(eclipses, { timeout: 90_000 }).toBeGreaterThan(0)
 
   // And it is the Moon casting it. With no moon there is nothing in the sky to
@@ -1236,28 +1233,19 @@ test('a world’s own sky, at the size the sun really looks from it', async ({ p
     const raw = await page.evaluate(() => document.querySelector('canvas')?.dataset.sky ?? '')
     return Number(raw.split('|')[1] ?? 0)
   }
-  // The published angle survives the walk back out to the system, so a reading
-  // taken too early is the last planet's. Wait for it to become this one's.
-  let previous = 0
+  // The body list can still be showing the previous observer while the new scene loads.
   const visit = async (name: string) => {
     await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
     await expect(page.getByRole('heading', { name })).toBeVisible()
     await awaitGeometry(page)
-    await expect
-      .poll(async () => (await sunAcross()) !== previous && (await sunAcross()) > 0, {
-        timeout: 20_000,
-      })
-      .toBe(true)
+    await expect(page.locator('canvas')).toHaveAttribute('data-sky-of', name, { timeout: 20_000 })
     const deg = await sunAcross()
-    previous = deg
     // Read before leaving: back out to the system and the sky is not drawn at
     // all, so the signal is gone with it.
     const bodies = await page.evaluate(
       () => Number((document.querySelector('canvas')?.dataset.sky ?? '').split('|')[0]),
     )
-    await page.getByRole('button', { name: '‹ The Solar System' }).click()
     await openSystems(page)
-    await page.getByRole('button', { name: 'Body list' }).click()
     return { deg, bodies }
   }
 

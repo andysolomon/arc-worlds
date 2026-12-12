@@ -121,6 +121,7 @@ export interface V2DetailedArtifactResponse {
     readonly normalMap: ArrayBuffer
     readonly detailMapWidth: number
     readonly detailMapHeight: number
+    readonly report?: import('./model').TerrainV2Model['report']
     readonly seaRadius: number
   }
 }

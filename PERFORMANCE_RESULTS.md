@@ -515,3 +515,204 @@ The absolute ceilings stay exactly as they were and remain the guard:
 6,002 ms. Nothing else was loosened. Every metric a visitor actually feels
 improved or held over the same two runs: first system frame −10.7%,
 interaction duration −16.7%, longest task −10.8%, passive cadence unchanged.
+
+## Arc Worlds redesign, 2026-12-11
+
+Local production builds on the same Mac. Three Chromium runs per build at
+1440 × 900, DPR 2, no CPU throttling. The Orbit benchmark starts at pointer
+down. The baseline is the checkout before the redesign.
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Gzip entry JS, bytes | 253,995 | 242,122 |
+| Raw terrain worker, bytes | 40,380 | 41,690 |
+| Raw bake worker, bytes | 93,835 | 93,835 |
+| Median first system frame, ms | 339.2 | 289.6 |
+| Interaction duration, ms | 32 | 24 |
+| Longest task, ms | 300 | 262 |
+| Total long tasks, ms | 301 | 262 |
+| Total task time, ms | 1,705 | 1,569 |
+| Script duration, ms | 72 | 75 |
+| Shader kickoff, ms | 2.5 | 2.5 |
+| New shader programs | 4 | 3 |
+| Active renderer fps | 26.7 | 26.7 |
+| Paused frames in three seconds | 0 | 0 |
+| Renderer errors | 0 | 0 |
+
+The entry alone omits shared JavaScript. Including the four explicit module
+preloads gives 250,883 gzip bytes for the new build, before dynamic imports,
+CSS, fonts and images. Bundle, absolute browser and baseline-relative gates
+passed with no changes to the budgets.
+
+### Three-run engine profiles at 1280 × 900
+
+| Engine | Largest frame gap, ms | Shader ready, ms | First render call, ms |
+| --- | ---: | ---: | ---: |
+| WebKit, Apple GPU | 29 → 23 | 14 → 14 | 32 → 36 |
+| Chromium, headless | 35 → 35 | 14 → 25.9 | 42 → 36.5 |
+| Chromium, Apple GPU | 22 → 22 | 14.3 → 13.8 | 37.6 → 49.2 |
+
+All three profiles retained 67,824 triangles and zero median frames over
+50 ms. The first render call rose 12.5% in WebKit and 30.9% in headed
+Chromium. Headless shader readiness also increased. These diagnostic phases
+vary independently of the frame gap. The tradeoff for this local build is
+to retain distinct world colors and support updates while the globe is
+stationary, accepting the higher phase readings because the measured frame
+gaps held or improved and the Orbit interaction got faster. The comparison
+does not isolate a cause. Repeat these profiles before adding another pass.
+
+### Surface edits
+
+On headed Chromium at 1440 × 900 and DPR 2, drag 180 px across the middle
+of Peachmoss in 15 steps, once per brush in toolbar order. Sample from
+pointer release until two animation frames after the canvas surface key
+changes. Raise, Carve, Flood, Freeze, Seed life and Impact took 109, 111,
+98, 93, 90 and 98 ms respectively. These are single observations, separate
+from the Orbit benchmark. Picking and stroke previews run on the main
+thread. The worker edits cells inside the brush path and recalculates
+derived terrain and hydrology on commit. A world holds at most 256 samples.
+
+## Illustrated atlas, 2026-12-11
+
+Comparison with the immediately preceding local build, phase 26, on the
+same Mac. The new home layout shares the existing canvas. A static WebP
+panorama and a single WebP atlas sheet add about 243 KiB on that screen.
+They add no animation loop, material, worker or shader. Picking, camera
+motion and terrain invalidation still use the existing renderer. The new
+typefaces are served locally. The entry bundle rose from 242,122 to 245,609
+gzip bytes. Including the four explicit preloads gives 254,370 gzip bytes.
+The bake and terrain workers stayed at 93,835 and 41,690 raw bytes.
+
+### Orbit engine profiles
+
+Three-run medians at 1280 × 900. Each profile retained 67,824 triangles
+and a median of zero gaps over 50 ms.
+
+| Engine | Largest frame gap, ms | Shader ready, ms | First render call, ms |
+| --- | ---: | ---: | ---: |
+| WebKit on Apple GPU | 23 → 24 | 14 → 14 | 36 → 29 |
+| Headless Chromium | 35 → 33 | 25.9 → 28.1 | 36.5 → 29.2 |
+| Desktop Chromium on Apple GPU | 22 → 22 | 13.8 → 14.6 | 49.2 → 58.5 |
+
+The 19% increase in desktop Chromium's first render call warrants tracking.
+The local tradeoff is to retain the illustrated workspace and accept this
+higher diagnostic reading given the unchanged frame gap on that GPU.
+No measured evidence isolates the increase to a particular UI change.
+No budget was relaxed.
+
+### Chromium benchmark and follow-up
+
+Three-run medians at 1440 × 900, DPR 2. The first pass reached the Orbit
+frame in 430.4 ms. A second sample flagged 417 ms of long tasks and 23.3 fps.
+The final CSS limits button paint transitions to Home, removes the panel
+shadow and uses a flat background beneath the Orbit canvas.
+
+| Metric | Phase 26 | Final atlas |
+| --- | ---: | ---: |
+| First system frame, ms | 289.6 | 347.7 |
+| Interaction duration, ms | 24 | 32 |
+| Longest task, ms | 262 | 315 |
+| Total long tasks, ms | 262 | 395 |
+| Script duration, ms | 75 | 75 |
+| Shader kickoff, ms | 2.5 | 1.9 |
+| Shader programs added | 3 | 4 |
+| Active renderer fps | 26.7 | 26.7 |
+| Paused frames in three seconds | 0 | 0 |
+| Renderer errors | 0 | 0 |
+
+The final build passed the absolute and relative checks. The 133 ms rise
+in total long tasks falls inside the existing 150 ms variability threshold,
+as do the changes in the first frame and longest task. The interaction delta
+is 8 ms and shader count delta is one program, both within their own noise
+floors. The repeated higher total is worth checking again on the same
+runner in CI. The local design tradeoff keeps the new layout with some
+additional observed software-renderer latency, while maintaining passive
+cadence, zero paused frames, and the same median script duration.
+
+After the CSS adjustment a one-run engine spot check showed 26 ms in
+WebKit, 34 ms in headless Chromium and 22 ms in desktop Chromium for the
+largest frame gap. Each recorded zero frames over 50 ms. The desktop
+Chromium first render call was 50.2 ms in this single sample.
+
+## Phase 28 · Observe and Sculpt · 2026-12-11
+
+Measured on the same machine against the phase 27 worktree just before the
+mode split. The production benchmark used three samples of headless Chromium
+at 1440 × 900, DPR 2, without CPU throttling. Timings cover entry to the 3D
+Orbit view. They do not measure the new landing sky. Browser timings precede
+the final single-world camera fitting and phone scroll adjustments. Bundle
+sizes include the camera changes.
+
+| Metric | Atlas | Observe and Sculpt |
+| --- | ---: | ---: |
+| Entry JS, gzip bytes | 245,611 | 246,866 |
+| First system frame, ms | 286.8 | 309.5 |
+| Interaction, ms | 32 | 24 |
+| Longest task, ms | 253 | 270 |
+| Total long tasks, ms | 346 | 410 |
+| Script duration, ms | 74 | 71 |
+| Shader kickoff, ms | 2.2 | 2.2 |
+| Shader programs added | 4 | 4 |
+| Active renderer fps | 26.7 | 26.7 |
+| Paused frames in three seconds | 0 | 0 |
+| Renderer errors | 0 | 0 |
+
+The entry grew by 1,255 gzip bytes. The guide loads separately at 2,892
+gzip bytes. The terrain and bake workers stayed at 41,690 and 93,835 bytes.
+Camera controls invalidate the existing renderer. The new atmospheric and
+surface effects use the current shader materials and add no worker jobs.
+
+Absolute budgets and the same-machine comparison passed without changes.
+The first frame took 22.7 ms longer (+7.9%). Total long tasks increased
+by 64 ms (+18.5%), below the existing 150 ms noise floor. We kept the
+separate guide and surface rendering given that uncertainty and the unchanged
+shader count, passive cadence and idle behavior. Watch the Orbit long-task
+total on future comparable runs.
+
+The three-run engine profile recorded these median largest gaps between
+frames during Orbit at 1280 × 900. All three engines reported zero frames
+over 50 ms in both profiles.
+
+| Engine | Atlas, ms | Observe and Sculpt, ms |
+| --- | ---: | ---: |
+| WebKit on Apple GPU | 27 | 24 |
+| Chromium headless | 34 | 35 |
+| Chromium on Apple GPU | 22 | 22 |
+
+## Phase 29 · Historical maps · 2026-12-11
+
+Compared the final production build to the same pre-Observe phase 27 baseline
+on this machine with three headless Chromium samples at 1440 × 900, DPR 2.
+Both the absolute and relative checks passed with the original thresholds.
+
+| Metric | Atlas | Final with historical maps |
+| --- | ---: | ---: |
+| Entry JS, gzip bytes | 245,611 | 248,522 |
+| First system frame, ms | 286.8 | 375.6 |
+| Interaction, ms | 32 | 32 |
+| Longest task, ms | 253 | 332 |
+| Total long tasks, ms | 346 | 332 |
+| Script duration, ms | 74 | 76 |
+| Shader kickoff, ms | 2.2 | 2.2 |
+| Shader programs added | 4 | 4 |
+| Active renderer fps | 26.7 | 26.7 |
+| Paused frames in three seconds | 0 | 0 |
+| Renderer errors | 0 | 0 |
+
+The first system frame was 88.8 ms slower (+31.0%) and the longest task
+grew by 79 ms (+31.2%). Both were within the configured variability floors.
+The tradeoff is to keep the reference views while tracking Orbit latency,
+given the stable interaction time, lower total long tasks and unchanged
+shader count. A passing comparison cannot rule out a startup cost.
+
+Earth history adds a 1,448,488-byte WebP on first use. The Playwright check
+observed zero atlas requests on the initial home view and one across repeated
+changes of Earth date. Offline reconstruction avoids runtime plate math.
+Reusing the same texture and adjusting its UV transform avoids a separate GPU
+texture per date. The 4,032 × 2,016 atlas costs about 41 MiB with RGBA mipmaps
+while resident. The viewport releases it with its other cached textures.
+
+A final one-run engine spot check measured a largest gap of 27 ms in WebKit
+on Apple GPU, 33 ms in headless Chromium and 22 ms in desktop Chromium on
+Apple GPU. All three reported zero gaps above 50 ms. The desktop Chromium
+first render call was 54.5 ms in that one sample.

@@ -771,3 +771,64 @@ systems, particularly in Safari on high-density displays.
       absolute ceilings untouched as the guard.
 - [x] Cover the checker itself with fixtures for all four cases, and re-run
       lint, build, bundle, and browser gates.
+
+### 26. Arc Worlds redesign (local build, 2026-12-11)
+
+- [x] Restore world-specific terrain colors and finish focused edits while paused.
+- [x] Build a responsive Home, catalog, draft recovery and device-local saves.
+- [x] Paint six brush types on rocky worlds and look around from a surface site.
+- [x] Connect the Earth and Mars timelines, spectrum, orbit editor and expeditions.
+- [x] Verify the build, compare Orbit performance and archive the
+      [implementation plan](docs/archive/arc-redesign-IMPLEMENTATION_PLAN.md)
+      and [progress](docs/archive/arc-redesign-progress.txt).
+
+Additional histories, walking, calibrated spectra and incremental terrain
+updates remain future work.
+
+### 27. Illustrated world atlas (local redesign, 2026-12-11)
+
+- [x] Replace the prior visual system, logo, typefaces and navigation with
+      an original astronomical field guide layout.
+- [x] Frame the live, editable planet against a panoramic twilight sky. Move
+      the eight starting presets into New world and link the illustrated atlas
+      to Earth, Mars, Europa, Titan and TRAPPIST-1.
+- [x] Apply the new controls, typography and headings to the existing tools.
+- [x] Check phone and desktop layouts, the new dialog and destination flow,
+      and compare bundle and Orbit costs against phase 26.
+
+### 28. Observe and Sculpt (local redesign, 2026-12-11)
+
+- [x] Open existing worlds in Observe with camera presets, a collapsible guide,
+      moon and parent links, and separate routes to Scan, Land, Time and Orbit.
+- [x] Keep editing tools in Sculpt. Confirm a procedural copy of a reference
+      world, preserve the latest studio draft during visits and group fine controls.
+- [x] Add keyboard and tap controls for turning and zooming, native dialog focus,
+      Escape navigation, and lighting presets at a fixed landing site.
+- [x] Render sunlight, atmospheric scattering, Earth reflections, Europa ice,
+      Titan haze and landing skies through the existing Three.js materials.
+- [x] Exercise mobile and desktop layouts, reduced motion, returning to a draft,
+      canceling a copy and branching from a reference world's timeline.
+
+### 29. Historical reference views (local update, 2026-12-11)
+
+- [x] Reconstruct 35 Earth maps at explicit ages from the Cao et al. model
+      with a reproducible offline build and attribution.
+- [x] Share the correct reference across the atlas, timeline, landing and
+      spectrometer views. Keep procedural branches separate.
+- [x] Distinguish reconstructed continental fragments, illustrative Archean
+      Earth and the modern Mars basemap. Explain uncertainty and cite sources.
+- [x] Replace unsupported interpolation and precise gas and mineral percentages
+      with dated snapshots and qualitative evidence for ancient profiles.
+- [x] Check the map index, reference identities, date controls, copy behavior
+      and on-demand asset loading on phone and desktop.
+
+### 30. Vercel preview (2026-12-12)
+
+- [x] Deploy the current worktree to the existing `little-worlds` project
+      and confirm Vercel reports the preview as ready. Production is unchanged.
+
+### 31. Production deployment (2026-12-12)
+
+- [x] Deploy the current worktree to the `little-worlds` production project and
+      confirm the live alias serves it. No Git push; the deploy was built from
+      the local worktree, so the production source is not yet on a branch.

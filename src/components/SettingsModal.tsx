@@ -20,31 +20,19 @@ interface Props {
  * here belongs to a world or a system; see lib/display.ts.
  */
 export function SettingsModal({ display, onToggle, onSet, onClose }: Props) {
-  const panel = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDialogElement>(null)
 
   // Escape closes, and the dialog takes focus so a keyboard reaches the
   // controls without tabbing back through the whole page behind it.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    panel.current?.focus()
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+    const dialog = panel.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
 
   return (
-    <div className="modal-scrim" onClick={onClose} role="presentation">
-      <div
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Settings"
-        tabIndex={-1}
-        ref={panel}
-        // The scrim closes on click, and the dialog sits inside it.
-        onClick={(e) => e.stopPropagation()}
-      >
+    <dialog className="modal-scrim" aria-label="Settings" ref={panel} onCancel={onClose} onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h2>Settings</h2>
           <button className="btn-ghost" type="button" onClick={onClose}>
@@ -71,8 +59,7 @@ export function SettingsModal({ display, onToggle, onSet, onClose }: Props) {
             </div>
             {(!display.paths || !display.moons || display.sky) && (
               <div className="note" style={{ marginTop: 10 }}>
-                {!display.paths &&
-                  'Paths are hidden — hover a planet in the orbit view to glimpse its own. '}
+                {!display.paths && 'Paths are hidden — hover a planet in the orbit view to glimpse its own. '}
                 {!display.moons &&
                   'Moons are off, so visiting a planet skips building them — the quickest performance win. '}
                 {display.sky &&
@@ -109,8 +96,8 @@ export function SettingsModal({ display, onToggle, onSet, onClose }: Props) {
               ))}
             </div>
             <div className="note" style={{ marginTop: 10 }}>
-              How this browser likes its sky: star count and glow, overall exposure, and a nebula
-              wash behind everything. Yours alone — never part of a world or a shared system.
+              How this browser likes its sky: star count and glow, overall exposure, and a nebula wash behind
+              everything. Yours alone — never part of a world or a shared system.
             </div>
           </Field>
 
@@ -122,6 +109,6 @@ export function SettingsModal({ display, onToggle, onSet, onClose }: Props) {
           */}
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }

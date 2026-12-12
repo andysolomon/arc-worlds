@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { PlanetViewport } from '../engine/viewport'
+import { PlanetViewport, type CameraMove } from '../engine/viewport'
 import type { PlanetParams, PresetKey, SystemDef } from '../engine/types'
 
 interface Props {
+  onReport?: (report: string) => void
+  camera?: React.RefObject<((action: CameraMove) => void) | null>
+  project?: React.RefObject<((x: number, y: number) => import('../engine/brush').Point | null) | null>
   params: PlanetParams
   /** The system drawn in orbit view. Diffed by the engine, so passing the
    *  same object on every render is free. */
@@ -28,7 +31,17 @@ interface Props {
  * rebuild the scene.
  */
 export function Viewport({
-  params, system, scanNonce = 0, resetNonce = 0, onPick, onPickMoon, onPickParent, background,
+  params,
+  system,
+  camera,
+  project,
+  onReport,
+  scanNonce = 0,
+  resetNonce = 0,
+  onPick,
+  onPickMoon,
+  onPickParent,
+  background,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const engine = useRef<PlanetViewport | null>(null)
@@ -45,12 +58,17 @@ export function Viewport({
     v.onPick = (i) => pickRef.current?.(i)
     v.onPickMoon = (w) => moonRef.current?.(w)
     v.onPickParent = () => parentRef.current?.()
+    v.onReport = onReport
+    if (project) project.current = (x, y) => v.surfacePoint(x, y)
+    if (camera) camera.current = (action) => v.moveCamera(action)
     engine.current = v
     return () => {
+      if (project) project.current = null
+      if (camera) camera.current = null
       v.dispose()
       engine.current = null
     }
-  }, [])
+  }, [project, camera, onReport])
 
   useEffect(() => {
     engine.current?.setParams(params)
@@ -70,7 +88,31 @@ export function Viewport({
 
   return (
     <div
+      className="universe"
       ref={host}
+      role="group"
+      aria-label={
+        params.landed
+          ? 'Surface panorama. Use arrow keys to look around and Home to reset.'
+          : '3D view. Use arrow keys to turn, plus and minus to zoom and Home to reset.'
+      }
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.metaKey || event.ctrlKey || event.altKey) return
+        const keys: Record<string, CameraMove> = {
+          ArrowLeft: 'left',
+          ArrowRight: 'right',
+          ArrowUp: 'up',
+          ArrowDown: 'down',
+          '+': 'in',
+          '=': 'in',
+          '-': 'out',
+        }
+        if (event.key === 'Home') engine.current?.resetView()
+        else if (keys[event.key]) engine.current?.moveCamera(keys[event.key])
+        else return
+        event.preventDefault()
+      }}
       data-nebula={background ? 'on' : 'off'}
       style={{ width: '100%', height: '100%', background: background || undefined }}
     />

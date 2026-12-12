@@ -1,3 +1,4 @@
+import earthAges from '../data/earth-ages.json'
 import * as THREE from 'three'
 import type { BakeWorkerRequest, BakeWorkerResponse } from './bake.worker'
 import { customRing, moonGeo, ringGeo, ringMaterial, toneTex } from './materials'
@@ -11,7 +12,7 @@ import {
   satMult, satRadii, satRank, satTempo, SIZE_MAX, sizeMap, starSize,
   systemStretch, tempoFor, visDist, YEAR_SEC,
 } from './scale'
-import { ATMO_FRAG, ATMO_VERT, GAS_FRAG, GAS_VERT, SUN_FRAG, SUN_VERT } from './shaders'
+import { GROUND_DETAIL, ATMO_FRAG, ATMO_VERT, GAS_FRAG, GAS_VERT, SUN_FRAG, SUN_VERT } from './shaders'
 import { heightAt, heightFieldFrom, type HeightField } from './heightfield'
 import type { Moon, PlanetParams, PresetKey, RingConfig, SystemBody, SystemDef } from './types'
 import { V2TerrainClient } from './v2/client'
@@ -207,14 +208,14 @@ function terrainDetailKey(p: PlanetParams): string {
   return JSON.stringify([
     p.terrainType, p.terrainAmplitude, p.terrainSharpness, p.terrainOffset,
     p.terrainPeriod, p.terrainPersistence, p.terrainLacunarity, p.terrainOctaves,
-    p.terrainLayers, p.bumpStrength, p.bumpOffset,
+    p.terrainLayers, p.terrainSeed, p.strokes, p.bumpStrength, p.bumpOffset,
   ])
 }
 
 /** The base elevation layer also colours the detailed water shell. */
 function waterShellColor(p: PlanetParams, fallback: number): number {
   const layer = p.terrainLayers?.[0]
-  if (!layer) return fallback
+  if (!layer || layer.color === 0x123a61) return fallback
   const t = 0.22 + Math.max(0, Math.min(1, layer.blend)) * 0.5
   const base = new THREE.Color(fallback)
   base.lerp(new THREE.Color(layer.color), t)
@@ -350,7 +351,12 @@ function flatNormalTexture(): THREE.DataTexture {
  * calling `setParams`; it diffs against the previous params and only rebuilds
  * what changed. Call `dispose` to tear everything down.
  */
+export type CameraMove = 'day' | 'crescent' | 'wide' | 'left' | 'right' | 'up' | 'down' | 'in' | 'out'
+
 export class PlanetViewport {
+  private visitKey = ''
+  private readonly air = { value: new THREE.Vector4() }
+  private readonly bodyStyle = { value: 0 }
   private container: HTMLElement
   private renderer: THREE.WebGLRenderer
   private scene: THREE.Scene
@@ -631,6 +637,45 @@ export class PlanetViewport {
         normalScale: new THREE.Vector2(0, 0),
       }),
     )
+    // Keep one material and one program while switching camera altitude.
+    const terrain = this.planet.material as THREE.MeshStandardMaterial
+    terrain.onBeforeCompile = (shader) => {
+      shader.uniforms.uAtmosphere = this.air
+      shader.uniforms.uBodyStyle = this.bodyStyle
+      shader.uniforms.uSunWorld = {value:this.sunDir}
+      shader.uniforms.uLanding = this.landingDetail
+      shader.vertexShader = 'uniform float uBodyStyle; varying vec3 vGround;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', `#include <begin_vertex>
+          vGround = position;
+          // Preserve local relief on the surface and temper exaggerated heights at orbital scale.
+          if (uBodyStyle == 1. || uBodyStyle == 2.) transformed = mix(normalize(position),position,.12);`,
+      )
+      shader.fragmentShader = GROUND_DETAIL + shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\nif (uLanding > 0.5) diffuseColor.rgb = groundDetail(diffuseColor.rgb); else if (uBodyStyle == 1.) diffuseColor.rgb = iceFaults(diffuseColor.rgb);',
+      ).replace('#include <opaque_fragment>', `
+        if (uLanding < .5) {
+          vec3 eye = normalize(vViewPosition);
+          vec3 sunlight = mat3(viewMatrix) * uSunWorld;
+          vec3 radial = normalize(-vViewPosition - viewMatrix[3].xyz);
+          float incidence = dot(normal,sunlight);
+          float grazing = 1. - clamp(dot(normal,eye), 0., 1.);
+          float day = smoothstep(-.18,.48,incidence);
+          if (uBodyStyle == 2.) {
+            outgoingLight = mix(outgoingLight,vec3(.94,.436,.09)*(.012+max(0.,dot(radial,sunlight))),.91);
+          }
+          if (uBodyStyle == 1.) {
+            outgoingLight = mix(outgoingLight,diffuseColor.rgb*(.022+.86*max(0.,dot(radial,sunlight))),.8);
+          }
+          if (uBodyStyle == 3.) {
+            float ocean = smoothstep(.01,.08,diffuseColor.b-diffuseColor.r);
+            outgoingLight += vec3(1.,.88,.62)*ocean*day*pow(max(0.,dot(reflect(-sunlight,normal),eye)),85.)*.68;
+          }
+          outgoingLight += uAtmosphere.rgb * uAtmosphere.w * day * (.045 + 1.6 * pow(grazing, 3.4));
+        }
+        #include <opaque_fragment>`)
+
+    }
     this.spinG.add(this.planet)
 
     const wmat = new THREE.MeshPhongMaterial({
@@ -682,9 +727,10 @@ export class PlanetViewport {
       new THREE.SphereGeometry(1.35, 64, 48),
       new THREE.ShaderMaterial({
         uniforms: {
+          uLanding: this.landingDetail,
           uC: { value: new THREE.Color(0x8fc7ff) },
           uI: { value: 1 },
-          uLv: { value: new THREE.Vector3(0, 0, 1) },
+          uSunWorld: { value: this.sunDir },
         },
         vertexShader: ATMO_VERT,
         fragmentShader: ATMO_FRAG,
@@ -830,7 +876,7 @@ export class PlanetViewport {
     this.io = new IntersectionObserver(([entry]) => {
       this.inView = entry?.isIntersecting ?? true
       this.v2Terrain?.setSuspended(
-        document.hidden || !this.inView || this.p?.autoRotate === false,
+        document.hidden || !this.inView || (this.p?.mode === 'system' && this.p.autoRotate === false),
       )
       if (this.inView) this.invalidate()
       else if (this.raf) {
@@ -841,7 +887,7 @@ export class PlanetViewport {
     this.io.observe(container)
     this.visibilityHandler = () => {
       this.v2Terrain?.setSuspended(
-        document.hidden || !this.inView || this.p?.autoRotate === false,
+        document.hidden || !this.inView || (this.p?.mode === 'system' && this.p.autoRotate === false),
       )
       if (document.hidden && this.raf) {
         cancelAnimationFrame(this.raf)
@@ -859,8 +905,57 @@ export class PlanetViewport {
 
   /* --- public API ------------------------------------------------------- */
 
+  // Intersect in world space, then store unit directions in the rotating
+  // planet's frame. This stays continuous across the longitude seam.
+  surfacePoint(x: number, y: number): [number, number, number] | null {
+    const rect = this.renderer.domElement.getBoundingClientRect()
+    this.v2.set(2 * (x - rect.left) / rect.width - 1, 1 - 2 * (y - rect.top) / rect.height)
+    this.ray.setFromCamera(this.v2, this.camera)
+    this.hitSphere.center.set(0, 0, 0)
+    this.hitSphere.radius = 1
+    const hit = this.ray.ray.intersectSphere(this.hitSphere, this.tmpV)
+    return hit ? this.spinG.worldToLocal(hit).normalize().toArray() : null
+  }
+
+  onReport?: (report: string) => void
+  private bearing = 0
+  private pitch = -.05
+  private readonly landingDetail = { value: 0 }
+  private ground = 1
+  private readonly zenith = new THREE.Vector3(.23, 0, .973).normalize()
+  private readonly forward = new THREE.Vector3()
+  private readonly side = new THREE.Vector3(0, 1, 0)
+
+  private measureGround() {
+    if (!this.p?.landed) return
+    // One ray on arrival or terrain replacement, never in the frame loop.
+    this.planet.updateWorldMatrix(true, false)
+    this.ray.set(this.tmpV.copy(this.zenith).multiplyScalar(2), this.forward.copy(this.zenith).negate())
+    const hit = this.ray.intersectObject(this.planet, false)[0]
+    this.ground = Math.max(hit?.point.length() ?? 1, this.water.visible ? this.water.scale.x : 0)
+  }
+
+  private groundCamera() {
+    this.camera.up.copy(this.zenith)
+    this.camera.position.copy(this.zenith).multiplyScalar(this.ground + .006)
+    this.forward.crossVectors(this.side, this.zenith).applyAxisAngle(this.zenith, this.bearing)
+    this.forward.addScaledVector(this.zenith, Math.tan(this.pitch)).add(this.camera.position)
+    this.camera.lookAt(this.forward)
+  }
+
   setParams(p: PlanetParams) {
+    const projectionChanged = this.p?.observing !== p.observing || this.p?.landed !== p.landed
+    this.landingDetail.value = p.landed ? (p.preset === 'europa' ? 2 : 1) : 0
+    if (this.p?.landed && !p.landed) this.camZ = this.camR = 3.25
+    if (!!p.landed !== !!this.p?.landed) {
+      this.bearing = this.velX = this.velY = 0
+      this.pitch = -.05
+      this.camera.up.set(0, 1, 0)
+      this.camera.near = p.landed ? .0005 : .1
+    }
     this.p = { ...p }
+    if (projectionChanged) this.updateProjection()
+    if (!p.historicalAge && this.renderer.domElement.dataset.epoch) delete this.renderer.domElement.dataset.epoch
     this.dirty = true
     this.invalidate()
   }
@@ -883,7 +978,42 @@ export class PlanetViewport {
     this.invalidate()
   }
 
+  // Step the camera even with the simulation asleep, using the same bounds as drag and pinch.
+  moveCamera(action: CameraMove) {
+    this.tgt = null
+    this.velX = this.velY = 0
+    const dx = action === 'left' ? -0.24 : action === 'right' ? 0.24 : 0
+    const dy = action === 'up' ? .15 : action === 'down' ? -.15 : 0
+    if (this.p?.landed) {
+      this.bearing -= dx
+      this.pitch = THREE.MathUtils.clamp(this.pitch + dy, -1.3, 1.3)
+    } else if (action === 'wide' || action === 'day' || action === 'crescent') {
+      const wide = action === 'wide'
+      const phase = action === 'crescent' ? 1.86 : .78
+      // A moon's parent moves with its orbit. Aim the wide shot relative
+      // to that direction so both bodies are visible even with time paused.
+      const wideAngle = this.companion.visible ? this.spin + .94 : 0
+      this.rotY = wide ? wideAngle : -Math.atan2(this.sunDir.x, this.sunDir.z) - phase
+      this.rotX = wide ? .16 : .1
+      const distance = this.real?.ring || this.p?.rings ? 5.6 : 3.27
+      this.camR = this.camZ = wide ? Math.max(distance * 1.45, this.fitZ) : distance
+    } else if (action === 'in' || action === 'out') {
+      this.camR = this.camZ = THREE.MathUtils.clamp(this.camZ * (action === 'in' ? .84 : 1/.84), 1.9, this.zMax())
+    } else {
+      this.rotY += dx
+      this.rotX = THREE.MathUtils.clamp(this.rotX + dy, -1.32, 1.32)
+    }
+    this.invalidate()
+  }
+
   resetView() {
+    if (this.p?.observing) return this.moveCamera('day')
+    if (this.p?.landed) {
+      this.bearing = 0
+      this.pitch = -.05
+      this.invalidate()
+      return
+    }
     const z = this.fitZ || (this.mode === 'system' ? (this.sizeMode === 'scale' ? 86 : 11) : 3.15)
     this.tgt = { y: 0, x: 0.16, z }
     this.invalidate()
@@ -957,6 +1087,12 @@ export class PlanetViewport {
       p.y = e.clientY
       if (this.ptrs.size === 1) {
         this.moved += Math.abs(dx) + Math.abs(dy)
+        if (this.p?.landed) {
+          this.bearing -= dx * .005
+          this.pitch = Math.max(-1.3, Math.min(1.3, this.pitch + dy * .004))
+          this.invalidate()
+          return
+        }
         this.velY = dx * 0.005
         this.velX = dy * 0.004
         this.rotY += this.velY
@@ -975,7 +1111,7 @@ export class PlanetViewport {
       if (this.ptrs.size === 0) {
         this.dragging = false
         cv.style.cursor = 'grab'
-        if (this.moved < 6) {
+        if (!this.p?.landed && this.moved < 6) {
           if (this.sys?.visible) this.pick(e)
           else {
             const m = this.moonAt(e)
@@ -1117,6 +1253,16 @@ export class PlanetViewport {
     if (this.pauseOnHover) this.invalidate()
   }
 
+  private updateProjection() {
+    // Fit the globe along the shorter edge when the guide narrows the stage.
+    // Preserve the visitor's zoom and orientation across resizes and focus mode.
+    const aspect = Math.min(1, this.camera.aspect)
+    this.camera.fov = this.p?.landed ? 54 : this.p?.observing && aspect < 1
+      ? 2 * Math.atan(Math.tan(22.5 * D2R) / aspect) / D2R
+      : 45
+    this.camera.updateProjectionMatrix()
+  }
+
   private resize() {
     const w = this.container.clientWidth || 300
     const h = this.container.clientHeight || 300
@@ -1124,7 +1270,7 @@ export class PlanetViewport {
     this.cssH = h
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
-    this.camera.updateProjectionMatrix()
+    this.updateProjection()
     this.invalidate()
   }
 
@@ -1148,7 +1294,12 @@ export class PlanetViewport {
 
   private loadTex(url: string, repeat?: boolean): THREE.Texture {
     if (!this.texCache[url]) {
-      const t = this.texLoader.load(url, () => this.invalidate())
+      const t = this.texLoader.load(url, () => {
+        if (this.p?.historicalAge && this.p.texture === url) {
+          this.renderer.domElement.dataset.epoch = String(this.p.historicalAge)
+        }
+        this.invalidate()
+      })
       t.colorSpace = THREE.SRGBColorSpace
       t.anisotropy = 8
       this.texCache[url] = t
@@ -1320,6 +1471,8 @@ export class PlanetViewport {
     const me = def?.bodies.find(
       (b) => b.params.preset === P.preset && b.params.seed === P.seed,
     )
+    // Re-aim the sky on a paused frame too, including edits to the local sun.
+    this.skyTick = 0
     this.skyWanted = P.sky === true && !!me
     this.skyGroup.visible = this.skyWanted
     if (!this.skyWanted || !me || !def) {
@@ -1733,7 +1886,7 @@ export class PlanetViewport {
       onError: () => this.invalidate(),
     })
     client.setSuspended(
-      this.stopped || document.hidden || !this.inView || this.p?.autoRotate === false,
+      this.stopped || document.hidden || !this.inView || (this.p?.mode === 'system' && this.p.autoRotate === false),
     )
     this.v2Terrain = client
     return client
@@ -1842,6 +1995,9 @@ export class PlanetViewport {
     material.color.set(0xffffff)
     this.v2SeaRadius = artifact.seaRadius
     this.water.scale.setScalar(Math.max(0.88, artifact.seaRadius))
+    this.measureGround()
+    const r = artifact.report
+    if (r) this.onReport?.(r.changed + ' cells touched · ' + r.emerged + ' rose above sea level · ' + r.submerged + ' submerged')
     this.renderer.domElement.dataset.surfaceArtifact = response.canonicalKey
     this.invalidate()
   }
@@ -2359,10 +2515,10 @@ export class PlanetViewport {
     const P = this.p
     if (!P) return
 
-    // Pause is a worker lifecycle boundary too: retain the previous artifact,
-    // start no new v2 phase, and resume only the latest desired job.
+    // Pause suspends background orbit previews. A focused terrain request
+    // still needs one completed frame, even while painting or standing still.
     this.v2Terrain?.setSuspended(
-      P.autoRotate === false || document.hidden || !this.inView,
+      (P.mode === 'system' && P.autoRotate === false) || document.hidden || !this.inView,
     )
 
     // Display toggles are read before either branch: paths and moons matter in
@@ -2387,7 +2543,11 @@ export class PlanetViewport {
     smat.size = 1.4 + bright * 0.6
     this.renderer.toneMappingExposure = 0.7 + (P.exposure ?? 0.5) * 0.6
 
-    if (P.mode === 'system') return this.regenSystem(P)
+    if (P.mode === 'system') {
+      this.visitKey = ''
+      return this.regenSystem(P)
+    }
+    const previousZoom = this.camZ
 
     if (this.mode !== 'single') {
       for (const slot of this.v2PreviewTargets.keys()) this.v2Terrain?.cancel(slot)
@@ -2430,14 +2590,20 @@ export class PlanetViewport {
     const meadowFrameKey = meadowV2 ? `${P.seed}` : ''
     const frameNewMeadow = meadowFrameKey !== '' && meadowFrameKey !== this.meadowFrameKey
     this.meadowFrameKey = meadowFrameKey
-    this.amb.intensity = R ? 0.17 : meadowV2 ? 0.2 : 0.34
-    this.sun.intensity = 2.1
+    const elevation = this.sunDir.dot(this.zenith)
+    this.amb.intensity = P.landed ? .075 + .29 * Math.max(0, elevation) : R ? .055 : .13
+    this.sun.color.set(P.landed && P.glow > .2 && elevation < .38 ? 0xffddaf : 0xffffff)
+    this.sun.intensity = 2.65
 
     const flat = R ? 1 - R.f : 1
     this.dayH = R ? R.day : 0
     this.tiltG.rotation.z = R ? R.ob * D2R : 0
     this.spinG.scale.set(1, flat, 1)
-    const atmosphereScale = meadowV2 ? 0.88 : 1
+    const atmosphereScale = 1.09 / 1.35
+    const tint = new THREE.Color(P.atmoColor ?? PALETTES[P.preset]?.atmo ?? 0x8fc7ff)
+    const vacuum = R && ['europa','mercury','luna','io','ganymede','enceladus'].includes(P.preset)
+    this.air.value.set(tint.r, tint.g, tint.b, vacuum ? 0 : P.glow)
+    this.bodyStyle.value = P.landed ? 0 : R && P.preset === 'europa' ? 1 : R && P.preset === 'titan' ? 2 : P.texture && (P.preset === 'temperate' || P.texture === 'history/earth.webp') ? 3 : 0
     this.atmo.scale.set(atmosphereScale, flat * atmosphereScale, atmosphereScale)
 
     const systemMoons = this.systemMoonsFor(P)
@@ -2487,8 +2653,6 @@ export class PlanetViewport {
       this.fitZ = 3.15
     }
 
-    // Toggling paths must not rebuild moons, so visibility is applied here too.
-    for (const mo of this.moons) mo.line.visible = this.showPaths
     this.setShadows(this.moons.length > 0, this.moonSpan)
 
     this.syncCompanion(P)
@@ -2503,15 +2667,32 @@ export class PlanetViewport {
       }
     }
 
+    const visit = P.observing ? (P.historicalAge ? 'history' : P.preset + ':' + P.seed) : ''
+    if (visit) {
+      if (visit !== this.visitKey) this.moveCamera('day')
+      else this.camZ = previousZoom
+    } else if (this.visitKey) {
+      this.rotY = 0
+      this.rotX = .16
+      this.camR = this.camZ = this.fitZ
+    }
+    this.visitKey = visit
+
     // There is one rich presentation path per physical world type. Rocky
     // photographs keep their real map and gain relief/shells; procedural rock
     // uses canonical displaced terrain; gas remains smooth because its bands
     // are weather rather than mountains.
     const pal = PALETTES[P.preset] ?? PALETTES.temperate
     if (P.texture && isGas(pal)) return this.regenTextured(P, R)
-    if (P.texture) return this.regenPhotoDetailed(P, R)
-    if (isGas(pal)) return this.regenGas(P)
-    this.regenProcedural(P)
+    if (P.texture) this.regenPhotoDetailed(P, R)
+    else if (isGas(pal)) return this.regenGas(P)
+    else this.regenProcedural(P)
+    if (P.landed) {
+      this.spinG.rotation.y = this.tiltG.rotation.z = 0
+      this.clouds.visible = false
+      this.stars.visible = P.stars !== false && (!this.atmo.visible || this.sunDir.dot(this.zenith) < .08)
+      this.measureGround()
+    }
   }
 
   /** A real planet shown with its photographic map. */
@@ -2561,7 +2742,7 @@ export class PlanetViewport {
     }
     const cmat = this.clouds.material as THREE.MeshLambertMaterial
     const showClouds = !!ct && (P.clouds || 0) > 0.04
-    if (showClouds && !this.clouds.visible) this.compileNeeded = true
+    if (!P.landed && showClouds && !this.clouds.visible) this.compileNeeded = true
     this.clouds.visible = showClouds
     this.clouds.scale.setScalar(1.03) // cloud deck just above the surface
     cmat.color.set(0xffffff)
@@ -2578,8 +2759,8 @@ export class PlanetViewport {
     const amat = this.atmo.material as THREE.ShaderMaterial
     amat.uniforms.uC.value.set(P.atmoColor ?? pal.atmo)
     amat.uniforms.uI.value = 0.25 + (P.glow ?? 0.5) * 1.1
-    const showAtmo = (P.glow ?? 0.5) > 0.02
-    if (showAtmo && !this.atmo.visible) this.compileNeeded = true
+    const showAtmo = this.air.value.w > 0.02
+    if (!P.landed && showAtmo && !this.atmo.visible) this.compileNeeded = true
     this.atmo.visible = showAtmo
     this.stars.visible = P.stars !== false
   }
@@ -2660,8 +2841,8 @@ export class PlanetViewport {
     amat.uniforms.uI.value = P.generatorVersion === 2 && P.preset === 'temperate'
       ? 0.2 + (P.glow ?? 0.5) * 0.75
       : 0.3 + (P.glow ?? 0.5) * 1.6
-    const showAtmo = (P.glow ?? 0.5) > 0.02
-    if (showAtmo && !this.atmo.visible) this.compileNeeded = true
+    const showAtmo = this.air.value.w > 0.02
+    if (!P.landed && showAtmo && !this.atmo.visible) this.compileNeeded = true
     this.atmo.visible = showAtmo
     this.stars.visible = P.stars !== false
   }
@@ -2725,6 +2906,7 @@ export class PlanetViewport {
     // The ratio is what carries the truth: Jupiter fills 12° of Europa's sky
     // and Saturn 28° of Enceladus's, and keeping radius-over-distance exact
     // preserves that however far away it is drawn.
+    this.companion.rotation.x = P.landed ? Math.PI / 2 : 0
     this.companionDist = COMPANION_DIST
     this.companion.scale.setScalar(COMPANION_DIST * (parent.radius / parent.distance))
 
@@ -2872,14 +3054,24 @@ export class PlanetViewport {
     const mat = this.planet.material as THREE.MeshStandardMaterial
     mat.normalScale.set(0, 0)
     const tex = this.loadTex(url)
+    if (url === 'history/earth.webp') {
+      // A single lazy texture for every date. Keep a half-texel inset so
+      // the neighboring map cannot bleed into this one at the antimeridian.
+      const tile = earthAges.indexOf(P.historicalAge!)
+      tex.repeat.set(671 / 4032, 335 / 2016)
+      tex.offset.set(((tile % 6) * 672 + .5) / 4032, ((5 - Math.floor(tile / 6)) * 336 + .5) / 2016)
+      this.spinRate = .065
+    }
+    if (P.historicalAge && tex.image) this.renderer.domElement.dataset.epoch = String(P.historicalAge)
     if (mat.map !== tex || mat.vertexColors) {
+      const changeProgram = !mat.map || mat.vertexColors
       mat.map = tex
-      // Colour now comes from the map, so the per-vertex colours must stop
-      // multiplying it — that switches shader variant, hence the warm.
       mat.vertexColors = false
       mat.color.set(0xffffff)
-      mat.needsUpdate = true
-      this.compileNeeded = true
+      if (changeProgram) {
+        mat.needsUpdate = true
+        this.compileNeeded = true
+      }
     }
 
     // A gas giant's bands are weather, not landscape: embossing them would
@@ -2889,8 +3081,11 @@ export class PlanetViewport {
     // The height field needs the decoded image, which may not have arrived.
     // Until it does the world is drawn as a smooth sphere wearing its map,
     // which is correct in every respect except relief.
-    let field = gas ? null : this.heightFields.get(url)
-    if (!gas && field === undefined) {
+    // Continental masks carry no elevation. A single smooth sphere also
+    // keeps scrubbing from rebuilding geometry or sampling the atlas on CPU.
+    const flatMap = gas || url === 'history/earth.webp'
+    let field = flatMap ? null : this.heightFields.get(url)
+    if (!flatMap && field === undefined) {
       const img = tex.image as (TexImageSource & { width: number; height: number }) | undefined
       if (img?.width) {
         field = heightFieldFrom(img)
@@ -2934,7 +3129,7 @@ export class PlanetViewport {
       this.cloudKey = ''
     }
     const showClouds = !!ct && (P.clouds || 0) > 0.04
-    if (showClouds && !this.clouds.visible) this.compileNeeded = true
+    if (!P.landed && showClouds && !this.clouds.visible) this.compileNeeded = true
     this.clouds.visible = showClouds
     this.clouds.scale.setScalar(1.018)
     cmat.color.set(0xffffff)
@@ -2947,8 +3142,8 @@ export class PlanetViewport {
     const amat = this.atmo.material as THREE.ShaderMaterial
     amat.uniforms.uC.value.set(P.atmoColor ?? pal.atmo)
     amat.uniforms.uI.value = 0.25 + (P.glow ?? 0.5) * 1.1
-    const showAtmo = (P.glow ?? 0.5) > 0.02
-    if (showAtmo && !this.atmo.visible) this.compileNeeded = true
+    const showAtmo = this.air.value.w > 0.02
+    if (!P.landed && showAtmo && !this.atmo.visible) this.compileNeeded = true
     this.atmo.visible = showAtmo
     this.stars.visible = P.stars !== false
   }
@@ -3063,13 +3258,13 @@ export class PlanetViewport {
     amat.uniforms.uI.value = livingV2
       ? 0.2 + (P.glow ?? 0.5) * 0.75
       : 0.3 + (P.glow ?? 0.5) * 1.6
-    const showAtmo = (P.glow ?? 0.5) > 0.02
-    if (showAtmo && !this.atmo.visible) this.compileNeeded = true
+    const showAtmo = this.air.value.w > 0.02
+    if (!P.landed && showAtmo && !this.atmo.visible) this.compileNeeded = true
     this.atmo.visible = showAtmo
     this.stars.visible = P.stars !== false
 
     const showClouds = (P.clouds || 0) > 0.04
-    if (showClouds && !this.clouds.visible) this.compileNeeded = true
+    if (!P.landed && showClouds && !this.clouds.visible) this.compileNeeded = true
     this.clouds.visible = showClouds
     const waterCloudFactor = 'emissive' in pal && pal.emissive ? 1 : 0.12 + liquidWater * 0.88
     const v2CloudOpacity = v2CloudLayerOpacity(
@@ -3078,6 +3273,7 @@ export class PlanetViewport {
     cmat.opacity = P.generatorVersion === 2
       ? v2CloudOpacity
       : (pal.cloudO ?? 0.9) * waterCloudFactor
+    if (P.preset === 'titan') cmat.opacity *= .24
     cmat.color.set(('cloudTint' in pal && pal.cloudTint) || 0xffffff)
 
     const ck = `${P.generatorVersion}:${P.preset}:${P.seed}:${Math.round((P.clouds || 0) * 20)}:${climateKey(P)}`
@@ -3146,6 +3342,7 @@ export class PlanetViewport {
       this.applyOrbits()
       this.sizeMode = '' // distances moved, so the size mode has to be reapplied
     }
+    this.sun.color.set(0xffffff)
     this.amb.intensity = 0.16
     this.sun.visible = false
     // The sky belongs to standing on a world, not to looking down on a system.
@@ -3491,7 +3688,12 @@ export class PlanetViewport {
     } else if (running) {
       this.spin += sdt * this.spinRate
     }
-    this.spinG.rotation.y = this.spin
+    if (this.p?.landed) this.groundCamera()
+    // Keep the modeled Rodinia fragments in frame for the older maps.
+    // Longitude is unconstrained in deep time. This is a viewing orientation.
+    const age = this.p?.historicalAge
+    const center = age && age >= 750 && age <= 1800 ? -2.3 : 0
+    this.spinG.rotation.y = this.p?.landed ? 0 : this.spin + center
     // A real moon keeps one face toward its planet, so the planet's place in
     // the sky follows the moon's own rotation exactly. Sharing `spin` is what
     // makes that lock true rather than approximated.
@@ -3499,6 +3701,11 @@ export class PlanetViewport {
       this.companion.position.set(
         Math.cos(this.spin) * this.companionDist, 0, Math.sin(this.spin) * this.companionDist,
       )
+    }
+    if (this.p?.landed && this.companion.visible) {
+      // Keep the parent fixed in the local sky of a tidally locked moon.
+      this.companion.position.copy(this.camera.position)
+      this.companion.position.x += this.companionDist
     }
     this.clouds.rotation.y = this.real ? this.spin * 0.06 : this.spin * 0.25
     this.gasMesh.material.uniforms.uTime.value = this.t
@@ -3514,6 +3721,8 @@ export class PlanetViewport {
     for (const mo of this.moons) {
       const P = moonPeriodSec(mo.P)
       const ang = mo.phase + this.t * (6.2832 / P) * (mo.P < 0 ? -1 : 1)
+      // At close range a path crosses just one corner of the viewport.
+      mo.line.visible = this.showPaths && (!this.p?.observing || this.camR > 4.5)
       // The node regresses, which is the whole reason eclipses arrive in
       // seasons instead of once a month.
       mo.orbit.rotation.y = mo.node - (this.t * 6.2832) / (P * NODE_CYCLE_ORBITS)
@@ -3597,10 +3806,6 @@ export class PlanetViewport {
       this.updateSky()
     }
 
-    if (this.atmo.visible) {
-      const amat = this.atmo.material as THREE.ShaderMaterial
-      amat.uniforms.uLv.value.copy(this.sunDir).transformDirection(this.camera.matrixWorldInverse)
-    }
     if (this.ring.visible) this.ringLight(this.ring)
     if (this.gasMesh.visible && this.ring.visible) {
       this.m3g.setFromMatrix4(this.gasMesh.matrixWorld).invert()
@@ -3694,10 +3899,16 @@ export class PlanetViewport {
     const skyNow = this.skyWanted
       ? `${this.skyCount}|${(this.sunAngle * (180 / Math.PI)).toFixed(3)}|${this.projectSky()}`
       : ''
+    // The body list can keep displaying the prior world's sky while a new
+    // selection loads. Publish the rendered observer alongside its readings.
+    if (skyNow && cv.dataset.skyOf !== this.skyOf) cv.dataset.skyOf = this.skyOf
     if (skyNow !== this.lastPublishedSky) {
       this.lastPublishedSky = skyNow
       if (skyNow) cv.dataset.sky = skyNow
-      else delete cv.dataset.sky
+      else {
+        delete cv.dataset.sky
+        delete cv.dataset.skyOf
+      }
     }
 
     const frameGap = this.lastRender ? now - this.lastRender : 0

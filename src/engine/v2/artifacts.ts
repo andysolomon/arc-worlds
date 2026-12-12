@@ -480,6 +480,8 @@ export function colorTerrainV2Into(
     return mixHexLinear(out, left[1], right[1], (position - left[0]) / Math.max(1e-8, right[0] - left[0]))
   }
 
+  if (sample.biome === TerrainBiome.FrostPatch) return setHexLinear(out, 0xe6faff)
+  if (sample.biome === TerrainBiome.LifePatch) return setHexLinear(out, 0x449448)
   const ecosystem = ecosystemStyleFor(model.params.seed, model.params.preset)
   if (ecosystem) {
     colorLivingWorldInto(model, sample, elevation, detail, ecosystem, out)
