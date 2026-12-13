@@ -92,7 +92,7 @@ const GROUP_META: Array<[CatalogKind, string, string]> = [
   ['ancient', 'Ancient worlds', 'Deep-time reconstructions, rebuilt from evidence rather than measured.'],
   ['observed', 'Observed exoplanets', 'Real orbits around real stars; every surface is imagined.'],
   ['imagined', 'Imagined worlds', 'Invented outright — nothing here claims to be a measurement.'],
-  ['fiction', 'From fiction', 'Original interpretations of worlds from stories, labelled that way wherever they scan.'],
+  ['fiction', 'From fiction', 'Original interpretations of worlds from stories, and labelled that way.'],
   ['type', 'Start a new world', 'The eight world types. Opening one rolls a fresh seed and hands you the sliders.'],
 ]
 

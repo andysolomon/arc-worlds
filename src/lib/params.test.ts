@@ -4,7 +4,6 @@ import {
   LEGACY_GENERATOR_VERSION,
 } from '../engine/types'
 import { CURRENT_PARAMS, DEFAULT_PARAMS, sanitize, serialize, surprise } from './params'
-import { computeScan } from './scan'
 
 describe('sanitize', () => {
   it('starts every new in-app world on the current generator', () => {
@@ -151,46 +150,6 @@ describe('serialize', () => {
       const encoded = serialize(p)
       expect(JSON.parse(encoded).generatorVersion).toBe(generatorVersion)
       expect(sanitize(JSON.parse(encoded))).toEqual(p)
-    }
-  })
-})
-
-describe('computeScan', () => {
-  it('is deterministic for the same world', async () => {
-    expect(await computeScan(DEFAULT_PARAMS)).toEqual(await computeScan(DEFAULT_PARAMS))
-  })
-
-  it('uses the real measured profile for a real planet', async () => {
-    const saturn = sanitize({ preset: 'saturn', texture: 'images2k/saturn.jpg' })
-    const scan = await computeScan(saturn)
-    expect(scan.pressure).toBe('no surface')
-    expect(scan.gases[0].f).toBe('H₂')
-  })
-
-  it('derives a profile for a sculpted world', async () => {
-    const scan = await computeScan(sanitize({ preset: 'temperate', water: 0.55, clouds: 0.6 }))
-    expect(scan.gases.length).toBeGreaterThan(0)
-    expect(scan.lines.length).toBeGreaterThan(0)
-    // Lines must be sorted by wavelength for the spectrum strip to read left-right.
-    for (let i = 1; i < scan.lines.length; i++) {
-      expect(scan.lines[i].nm).toBeGreaterThanOrEqual(scan.lines[i - 1].nm)
-    }
-  })
-
-  it('reports free oxygen only on a wet, cloudy world', async () => {
-    const wet = await computeScan(sanitize({ preset: 'temperate', water: 0.55, clouds: 0.9 }))
-    const dry = await computeScan(sanitize({ preset: 'temperate', water: 0.02, clouds: 0 }))
-    const hasO2 = (s: Awaited<ReturnType<typeof computeScan>>) => s.gases.some((g) => g.f === 'O₂')
-    expect(hasO2(wet)).toBe(true)
-    expect(hasO2(dry)).toBe(false)
-  })
-
-  it('never crashes for any preset', () => {
-    const presets = ['temperate', 'desert', 'ice', 'lava', 'candy', 'gasAmber', 'gasMist', 'gasStorm']
-    for (const preset of presets) {
-      for (const water of [0, 0.5, 1]) {
-        expect(() => computeScan(sanitize({ preset, water }))).not.toThrow()
-      }
     }
   })
 })

@@ -222,34 +222,11 @@ input[type='range']:disabled { opacity: 0.42; }
 
 .empty { text-align: center; color: var(--muted); font-size: 13.5px; line-height: 1.6; padding: 24px 8px; }
 
-/* --- scan --------------------------------------------------------------- */
+/* --- body card ---------------------------------------------------------- */
 
-.scan-card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
-.scan-card h3 { font-family: var(--sans); font-weight: 550; font-size: 15.5px; margin: 0 0 6px; color: var(--ink); }
-.scan-card p { font-size: 13px; line-height: 1.55; color: var(--ink-2); margin: 0; }
-.scan-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-.scan-head .pressure { font-size: 12.5px; font-weight: 550; color: var(--hi); white-space: nowrap; }
-
-.bar-row { margin-top: 11px; }
-.bar-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
-.bar-top .f { font-weight: 550; color: var(--ink); }
-.bar-top .n { color: var(--ink-2); margin-left: 6px; }
-.bar-top .p { font-weight: 550; color: var(--accent); }
-.bar-track { height: 7px; border-radius: 999px; background: var(--line); margin-top: 5px; overflow: hidden; }
-.bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ffc98f, #ff8a5f); }
-.bar-note { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 5px; }
-
-.spectrum { position: relative; height: 34px; border-radius: 8px; margin-top: 10px; overflow: hidden;
-  background: linear-gradient(90deg, #3d0a63, #3512c4, #0038f5, #0090ff, #00cfd4, #00e83f, #7cf000, #f0e800, #ffb400, #ff5e00, #dc0d00, #7a0500, #4a3f47); }
-.spectrum .mark { position: absolute; top: 0; bottom: 0; width: 2px; }
-
-.line-row { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; margin-top: 7px; }
-.line-row .nm { font-weight: 550; color: var(--ink); min-width: 62px; }
-.line-row .lbl { font-weight: 600; color: var(--ink-2); }
-.line-row .desc { color: var(--muted); }
-
-.dot-title { display: flex; align-items: center; gap: 8px; }
-.dot-title .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+.body-card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.body-card h3 { font-family: var(--sans); font-weight: 550; font-size: 15.5px; margin: 0 0 6px; color: var(--ink); }
+.body-card p { font-size: 13px; line-height: 1.55; color: var(--ink-2); margin: 0; }
 
 /* --- settings modal ----------------------------------------------------- */
 

@@ -5,7 +5,6 @@ import { createTerrainV2Model, compileTerrainV2Async, TerrainBiome } from '../en
 import { historyAt } from './history'
 import { moveOrbit, resonance } from './orbit-edit'
 import { CURRENT_PARAMS, sanitize, serialize } from './params'
-import { computeScan } from './scan'
 
 describe('Surface edits', () => {
   const original = createTerrainV2Model(CURRENT_PARAMS)
@@ -43,16 +42,14 @@ it('moves one orbit in a copy while preserving its measured reference', () => {
   expect(resonance(1.43)).toBeUndefined()
 })
 
-it('separates plate snapshots from the historical scans and bounds the model', async () => {
-  const then = historyAt('Earth', 3000)
-  expect((await computeScan(then.params)).atmoTitle).toContain('Reconstructed')
+it('separates plate snapshots from the visitable reference worlds', () => {
+  expect(historyAt('Earth', 3000)).toMatchObject({ reference: true, params: { preset: 'archean', seed: 3042 } })
   expect(historyAt('Earth', 4600).age).toBe(3000)
   expect(historyAt('Earth', 2000).age).toBe(1800)
-  expect(historyAt('Earth', 1000).canScan).toBe(true)
+  expect(historyAt('Earth', 1000).reference).toBe(true)
   expect(historyAt('Earth', 250).info?.evidence).toContain('Pangaea')
-  expect(historyAt('Earth', 250).canScan).toBe(false)
+  expect(historyAt('Earth', 250).reference).toBe(false)
   expect(historyAt('Earth', 66).age).toBe(66)
-  const today = await computeScan(historyAt('Earth', 0).params)
-  expect(today.lines.some((l) => l.nm === 2000 && !l.emission)).toBe(true)
+  expect(historyAt('Earth', 0).reference).toBe(true)
   expect(historyAt('Mars', 4000).params.preset).toBe('noachian')
 })

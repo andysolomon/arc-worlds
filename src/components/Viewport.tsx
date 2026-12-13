@@ -10,8 +10,6 @@ interface Props {
   /** The system drawn in orbit view. Diffed by the engine, so passing the
    *  same object on every render is free. */
   system: SystemDef
-  /** Bumping this number triggers a spectrometer sweep. */
-  scanNonce?: number
   /** Bumping this number re-frames the camera. */
   resetNonce?: number
   onPick?: (index: number) => void
@@ -19,6 +17,8 @@ interface Props {
   onPickMoon?: (world: { preset: PresetKey; seed: number }) => void
   /** The planet a moon orbits was clicked, in that moon's own view. */
   onPickParent?: () => void
+  /** The surface view arrived, or could not be built. */
+  onGround?: (standing: boolean) => void
   /** Nebula tint: plain CSS behind the transparent canvas, free to the GPU. */
   background?: string
 }
@@ -36,11 +36,11 @@ export function Viewport({
   camera,
   project,
   onReport,
-  scanNonce = 0,
   resetNonce = 0,
   onPick,
   onPickMoon,
   onPickParent,
+  onGround,
   background,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
@@ -51,6 +51,8 @@ export function Viewport({
   moonRef.current = onPickMoon
   const parentRef = useRef(onPickParent)
   parentRef.current = onPickParent
+  const groundRef = useRef(onGround)
+  groundRef.current = onGround
 
   useEffect(() => {
     if (!host.current) return
@@ -58,6 +60,7 @@ export function Viewport({
     v.onPick = (i) => pickRef.current?.(i)
     v.onPickMoon = (w) => moonRef.current?.(w)
     v.onPickParent = () => parentRef.current?.()
+    v.onGround = (standing) => groundRef.current?.(standing)
     v.onReport = onReport
     if (project) project.current = (x, y) => v.surfacePoint(x, y)
     if (camera) camera.current = (action) => v.moveCamera(action)
@@ -77,10 +80,6 @@ export function Viewport({
   useEffect(() => {
     engine.current?.setSystem(system)
   }, [system])
-
-  useEffect(() => {
-    if (scanNonce > 0) engine.current?.scan(2000)
-  }, [scanNonce])
 
   useEffect(() => {
     if (resetNonce > 0) engine.current?.resetView()

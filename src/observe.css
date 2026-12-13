@@ -1,4 +1,4 @@
-/* The mode switch remains available while exploring, scanning or painting. */
+/* The mode switch remains available while exploring, landing or painting. */
 .modes button {
   flex-direction: row;
   gap: 8px;
@@ -62,13 +62,15 @@ header .settings {
   padding: 36px 12px 12px var(--gutter);
 }
 .guide h1 {
-  font: 400 clamp(68px, 7.5vw, 138px)/1 var(--serif);
+  /* As large as the column allows without breaking the longest word. */
+  --fit: calc((clamp(402px, 38vw, 670px) - var(--gutter) - 12px) / var(--letters, 8) / 0.54);
+  font: 400 min(clamp(68px, 7.5vw, 138px), var(--fit)) / 1 var(--serif);
   margin: 29px 0 10px -0.03em;
   letter-spacing: -0.045em;
   overflow-wrap: anywhere;
 }
 .guide h1[data-long='true'] {
-  font-size: clamp(42px, 4.3vw, 76px);
+  font-size: min(clamp(42px, 4.3vw, 76px), var(--fit));
 }
 .guide p {
   margin: 0 0 32px;
@@ -468,21 +470,25 @@ dialog.copy-dialog {
   .guide .stats div:last-child {
     padding-right: 0;
   }
-  .app[data-screen='land'] .stage {
-    min-height: 525px;
-  }
 }
 @media (max-height: 720px) {
-  .landing {
-    gap: 4px;
-    padding: 10px 14px;
-  }
   .landing small {
     display: none;
   }
 }
 
 @media (pointer: coarse) {
+  header button {
+    min-height: 44px;
+  }
+  .landing input[type='range'] {
+    height: 36px;
+  }
+  .landing input[type='range']::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+    margin-top: -10px;
+  }
   .world-builder-fields .chip,
   .modal .chip,
   .brush-options button {

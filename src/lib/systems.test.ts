@@ -163,7 +163,7 @@ describe('the built-in systems', () => {
     }
   })
 
-  it('gives every story world its canonical seed, so its scan is the fiction', () => {
+  it('gives every story world its canonical seed, so it keeps its identity', () => {
     const seeds: Record<string, number | undefined> = {
       Erid: 2021, Adrian: 1021, Pandora: 2009,
     }

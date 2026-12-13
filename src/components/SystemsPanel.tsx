@@ -523,7 +523,7 @@ export function SystemsPanel(props: Props) {
           )}
 
           {system.bodies.map((b, i) => (
-            <div className="scan-card" key={`edit-${b.name}-${i}`}>
+            <div className="body-card" key={`edit-${b.name}-${i}`}>
               <div className="row">
                 <div style={{ flex: 1 }}>
                   <Field label={`World ${i + 1}`}>

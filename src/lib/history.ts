@@ -17,18 +17,18 @@ export function historyAt(world: HistoryBody, requested: number) {
   const body = age
     ? ANCIENT.find((a) => a.key === (age === 4000 ? 'noachian' : age === 3000 ? 'archean' : 'proterozoic'))!
     : SOLAR.find((s) => s.name === world)!
-  const canScan = !age || body.name === info?.label
+  const reference = !age || body.name === info?.label
   return {
     age,
     name: info?.label ?? body.name,
     info,
-    canScan,
+    reference,
     params: {
       ...CURRENT_PARAMS,
       ...body.params,
       preset: body.key,
-      // A plate-only stop must never acquire the profile of the 1 Ga reference.
-      ...(!canScan ? { seed: 50000 + age } : {}),
+      // A plate-only stop must never pass for the 1 Ga reference world.
+      ...(!reference ? { seed: 50000 + age } : {}),
     },
   }
 }

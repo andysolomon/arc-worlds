@@ -56,8 +56,8 @@ export interface AncientWorld {
 
 /**
  * Deep-time reconstructions — worlds we know existed, drawn from evidence
- * rather than measurement, and labelled that way wherever they scan. Each
- * carries a canonical seed: keep it and the spectrometer reads the
+ * rather than measurement, and labelled that way wherever they appear. Each
+ * carries a canonical seed: keep it and the world stays the
  * reconstruction; reseed it and the world detaches into an ordinary
  * sculptable one, the same identity rule as the measured bodies.
  */
@@ -92,9 +92,9 @@ export const MOONS: StoryWorld[] = [
 
 /**
  * Homage worlds — original interpretations of famous fictions, labelled that
- * way wherever they scan. No copyrighted imagery or text; the names are used
+ * way wherever they appear. No copyrighted imagery or text; the names are used
  * referentially. The identity rule is the same one the measured and ancient
- * bodies use: keep the canonical seed and the spectrometer reads the fiction;
+ * bodies use: keep the canonical seed and the world stays the fiction;
  * reseed and the world detaches into an ordinary member of its family.
  */
 export const FICTION: StoryWorld[] = [

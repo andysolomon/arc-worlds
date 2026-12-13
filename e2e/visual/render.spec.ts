@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
  * What the renderer actually looks like.
  *
  * The rest of the suite asserts counts and text: triangles reaching the GPU,
- * headings, scan prose. None of it can see a picture, and every rendering bug
+ * headings, prose. None of it can see a picture, and every rendering bug
  * this project has had was found by a person looking at one — Earth wearing
  * invented continents, Mercury shaped like an asteroid, a system framed inside
  * its own star, a moon buried in its planet. All of them would have passed the

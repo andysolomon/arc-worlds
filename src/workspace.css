@@ -148,7 +148,6 @@ header .actions button:not(.settings) {
 .brush-options,
 .brushes,
 .landing,
-.chart,
 .scrubber,
 .map-controls,
 .notice {
@@ -357,7 +356,6 @@ header .actions button:not(.settings) {
 .brushes,
 .brush-options,
 .landing,
-.chart,
 .notice {
   position: absolute;
   z-index: 2;
@@ -380,8 +378,7 @@ header .actions button:not(.settings) {
 .clock,
 .readings,
 .landing small,
-.map-controls small,
-.chart small {
+.map-controls small {
   color: var(--dim);
   font: 650 11px/1.5 var(--sans);
   letter-spacing: 0.11em;
@@ -425,6 +422,10 @@ p {
 .view-controls {
   bottom: 20px;
   right: 20px;
+}
+.app[data-screen='land'] .view-controls {
+  bottom: auto;
+  top: 20px;
 }
 .brushes {
   display: grid;
@@ -569,34 +570,15 @@ input[type='range']::-webkit-slider-thumb {
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 18px;
-  width: min(420px, 93%);
-  gap: 10px;
+  grid-template-columns: auto minmax(150px, 1fr) auto auto;
+  align-items: center;
+  gap: 6px 18px;
+  padding: 10px 14px;
+  width: min(860px, 96%);
 }
-.chart {
-  left: 4%;
-  right: 4%;
-  bottom: 3%;
-  padding: 18px;
-  max-height: 48%;
-  overflow: auto;
-}
-.chart svg {
-  width: 100%;
-  max-height: 135px;
-  fill: var(--dim);
-  font: 11px var(--mono);
-}
-.chart .chips button {
-  font-size: 12px;
-  padding: 6px;
-}
-.chart p,
-.chart h3 {
-  margin: 9px 0;
-}
-[data-result='true'] .universe {
-  height: 51% !important;
+.landing small {
+  grid-column: 1 / -1;
+  text-align: center;
 }
 [data-map='true'] .universe {
   display: none;
@@ -674,10 +656,13 @@ input[type='range']::-webkit-slider-thumb {
   .app[data-screen='expeditions'] .stage {
     display: none;
   }
-  .app[data-screen='land'] .stage {
-    height: calc(100dvh - 120px);
+  .app[data-screen='land'] {
+    padding-bottom: 0;
   }
-  .app[data-result='true'] .stage,
+  .app[data-screen='land'] .stage {
+    height: calc(100dvh - var(--bar) - 53px - env(safe-area-inset-bottom));
+    min-height: 0;
+  }
   .app[data-map='true'] .stage {
     height: 760px;
   }
@@ -736,28 +721,22 @@ input[type='range']::-webkit-slider-thumb {
     bottom: 64px;
     right: 8px;
   }
-  .view:has(.brush-options) .clock,
-  [data-screen='land'] .view-controls {
+  .view:has(.brush-options) .clock {
     display: none;
+  }
+  .app[data-screen='land'] .view-controls {
+    top: 12px;
+    right: 10px;
   }
   .view:has(.brush-options) .view-controls {
     bottom: 110px;
   }
   [data-screen='system'] .clock,
-  [data-screen='analyze'] .clock,
   [data-screen='browse'] .clock {
     bottom: 6px;
   }
-  [data-result='true'] .clock {
-    bottom: 50%;
-  }
   [data-screen='land'] .title-block {
     top: 24px;
-  }
-  .chart {
-    margin: 0;
-    left: 10px;
-    right: 10px;
   }
   .map-controls {
     gap: 8px;
@@ -774,10 +753,6 @@ input[type='range']::-webkit-slider-thumb {
     font-size: 11px;
   }
 }
-[data-result='true'] .view-controls {
-  bottom: 51%;
-  right: 5%;
-}
 @media (max-width: 900px) {
   .app[data-map='true'] .stage {
     height: calc(100svh - 120px);
@@ -788,9 +763,6 @@ input[type='range']::-webkit-slider-thumb {
   }
   .orrery svg {
     width: min(94cqw, 100cqh - 272px);
-  }
-  [data-result='true'] .view-controls {
-    display: none;
   }
   .title-block .btn-back {
     font-size: 11px;
@@ -824,7 +796,6 @@ input[type='range']::-webkit-slider-thumb {
   }
   .landing {
     bottom: 12px;
-    padding: 14px;
   }
   .brushes {
     scrollbar-width: thin;
@@ -848,7 +819,7 @@ input[type='range']::-webkit-slider-thumb {
   color: var(--hi);
   margin-top: -4px;
 }
-:is(.missions, .landing, .map-controls, .chart, .timeline) .row {
+:is(.missions, .landing, .map-controls, .timeline) .row {
   align-items: center;
   justify-content: space-between;
 }
@@ -915,15 +886,42 @@ input[type='range']::-webkit-slider-thumb {
   [data-screen='system'] .view-controls {
     bottom: 0;
   }
-  [data-result='true'] .clock {
-    bottom: 49%;
-  }
 }
 @media (min-width: 901px) and (max-width: 1120px) {
-  [data-result='true'] .clock {
-    bottom: 51%;
-  }
   [data-screen='system'] .view-controls {
     bottom: 65px;
+  }
+}
+
+/* The surface view on a phone: two short rows upright, one on its side. */
+@media (max-width: 700px) and (orientation: portrait) {
+  .landing {
+    grid-template-columns: 1fr auto;
+  }
+  .landing :is(label, .sun-presets) {
+    grid-column: 1 / -1;
+  }
+  .landing label {
+    order: -2;
+  }
+  .landing .sun-presets {
+    order: -1;
+  }
+}
+[data-screen='land'] .title-block {
+  max-width: calc(100% - 130px);
+}
+[data-screen='land'] .title-block :is(.eyebrow, p) {
+  color: #f3f6fa;
+  text-shadow: 0 1px 3px #000c;
+}
+/* A finger leaves :hover behind on whatever it touched last. */
+@media (hover: none) {
+  .landing button:not([aria-pressed='true']):hover,
+  .view-controls button:hover {
+    background: var(--panel-2);
+  }
+  .landing .turns button:hover {
+    background: none;
   }
 }

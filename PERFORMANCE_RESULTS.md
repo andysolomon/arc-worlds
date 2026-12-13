@@ -716,3 +716,65 @@ A final one-run engine spot check measured a largest gap of 27 ms in WebKit
 on Apple GPU, 33 ms in headless Chromium and 22 ms in desktop Chromium on
 Apple GPU. All three reported zero gaps above 50 ms. The desktop Chromium
 first render call was 54.5 ms in that one sample.
+
+## Phase 32 · Surface view · 2026-12-13
+
+Baseline is b2428d8, built on this machine. The surface view loads on the first
+landing, so the entry grew by 799 gzip bytes (248,522 to 249,321) while the
+scan code left it. The new renderer is 12 KB gzip and its worker 11,394 bytes.
+
+### Landing
+
+Chromium on Apple GPU, 1440 x 900, DPR 2, one run per world.
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Time from Land to the ground, ms: Earth / Mars / Europa | not measured | 807 / 906 / 709 |
+| Long tasks while landing, ms: Earth / Mars / Europa | 0 / 0 / 0 | 102 / 0 / 0 |
+| Frame interval while turning, ms: median | 11.2 to 11.4 | 10.8 to 11.3 |
+| Frame interval while turning, ms: 95th percentile | 26.5 to 26.7 | 26.4 to 27.3 |
+| Long tasks over twelve sun changes | 0 | 0 |
+| Frames in three seconds standing still | 0 | 0 |
+
+The globe stays on screen and usable until the ground is ready. Earth has the
+most to upload, which is the one long task.
+
+### Orbit
+
+Four alternating batches of three headless samples per build, 1440 x 900,
+DPR 2. Absolute budgets passed without changes.
+
+| Metric, median of each batch | Before | After |
+| --- | --- | --- |
+| First system frame, ms | 259, 350, 222, 354 | 388, 301, 351, 338 |
+| Longest task, ms | 219, 305, 189, 315 | 347, 266, 320, 305 |
+| Script duration, ms | 69, 71, 68, 74 | 77, 78, 75, 75 |
+| Shader programs added | 3, 4, 3, 4 | 4, 4, 4, 4 |
+
+Both baseline batches near 240 ms added three shader programs instead of four.
+Where both builds added four, their first frames overlap. This change does not
+touch Orbit code, so we read the difference as run-to-run variation. Compare it
+again on the next Orbit change.
+
+## Phase 33 · Devices · 2026-12-13
+
+The default world, 1280 x 720 at DPR 2, turning on Apple GPU. Before is the same
+tree with the culling and the lighter plants taken out; two runs each. Grass at
+the visitor's feet was added after this was measured.
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Triangles drawn per frame | 2,326,807 | 839,320 |
+| Frame interval, WebKit median, ms | 20.0, 20.0 | 20.0, 20.0 |
+| Frame interval, Chromium median, ms | 10.5, 20.2 | 11.3, 11.9 |
+| Frames drawn while standing still | 0 | 0 |
+
+Frame time on this Mac is not limited by geometry, so it did not move. The gain
+is headroom on phones, where it has not been measured.
+
+On the ground, small screens now draw up to 2.5 pixels per point within a budget
+of 1.6 million pixels. An iPhone 17 Pro upright draws 1.34 million; a 13-inch
+iPad still draws at 1.5. Other views keep the previous cap.
+
+The entry grew from 249,321 to 250,295 gzip bytes for the shadow test, touch
+handling and sideways layout. Budgets passed unchanged.

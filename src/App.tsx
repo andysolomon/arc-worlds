@@ -7,7 +7,6 @@ import {
   Settings,
   Plus,
   BookOpen,
-  Telescope,
   Pause,
   Play,
   MousePointer2,
@@ -19,7 +18,6 @@ import {
 } from 'lucide-react'
 import { localItems, saveLocal } from './lib/local-library'
 import { starDot } from './lib/systems'
-import { ScanPanel } from './components/ScanPanel'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Destination } from './components/Home'
 import type { Brush, Point } from './engine/brush'
@@ -45,7 +43,6 @@ import {
   hasRoom,
   sanitizeSystem,
 } from './lib/systems'
-import type { ScanResult } from './lib/scan'
 import {
   getSystem,
   getWorld,
@@ -61,13 +58,13 @@ import './styles.css'
 import './workspace.css'
 import './atlas.css'
 import './observe.css'
+import './sideways.css'
 import type { CameraMove } from './engine/viewport'
 import { LookButtons } from './components/LookButtons'
 
 const Observe = lazy(() => import('./components/Observe'))
 
 const Home = lazy(() => import('./components/Home'))
-const Spectrum = lazy(() => import('./components/Spectrum'))
 const BrushTools = lazy(() => import('./components/BrushTools'))
 const Timeline = lazy(() => import('./components/Timeline'))
 const OrbitMap = lazy(() => import('./components/OrbitMap'))
@@ -105,7 +102,6 @@ type Tab = 'solar' | 'worlds'
 const panelTitles = {
   build: ['Surface studio', BrushIcon],
   browse: ['World atlas', BookOpen],
-  analyze: ['Spectrometer', Telescope],
   system: ['Star systems', Orbit],
   time: ['Deep time', Hourglass],
 } as const
@@ -138,6 +134,12 @@ function routeFromLocation(): { kind: 'w' | 's'; slug: string } | null {
   return m ? { kind: m[1] as 'w' | 's', slug: m[2] } : null
 }
 
+/** The dial starts at sunrise, so a quarter turn is noon on any world's clock. */
+function clock(dial: number) {
+  const minutes = Math.round((6 + dial * 24) * 60) % 1440
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+}
+
 export default function App() {
   const [tab, setTab] = useState<Tab>('worlds')
   const [initial] = useState(resume)
@@ -155,7 +157,7 @@ export default function App() {
     if (tab !== 'solar') setMap(false)
   }, [tab])
 
-  const [sun, setSun] = useState(0.38)
+  const [sun, setSun] = useState(0.1)
   const [report, setReport] = useState('')
   const [notice, notify] = useState('')
   const project = useRef<((x: number, y: number) => Point | null) | null>(null)
@@ -170,6 +172,14 @@ export default function App() {
   }, [screen])
   const rocky = !isGas(PALETTES[params.preset] ?? PALETTES.temperate)
   const land = screen === 'land' && rocky
+  // Expeditions ask whether the visitor has stood on the current world.
+  const [landedParams, setLandedParams] = useState<PlanetParams | null>(null)
+  const touchedDown = landedParams === params
+  const onGround = (standing: boolean) => {
+    if (standing) return setLandedParams(params)
+    setWorldsView('observe')
+    notify('The surface could not be drawn in this browser.')
+  }
   const painting = screen === 'build' && rocky && !worldLocked && !params.texture
   const last = params.strokes?.at(-1)
   useEffect(() => {
@@ -224,9 +234,6 @@ export default function App() {
   const [creating, setCreating] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
 
-  const [scan, setScan] = useState<ScanResult | null>(null)
-  const [scanning, setScanning] = useState(false)
-  const [scanNonce, setScanNonce] = useState(0)
   const [resetNonce, setResetNonce] = useState(0)
 
   const [localWorlds, setLocalWorlds] = useState(() => localItems('worlds'))
@@ -247,7 +254,6 @@ export default function App() {
   const [systemSaving, setSystemSaving] = useState(false)
   const [savedSystemSlug, setSavedSystemSlug] = useState<string | null>(null)
 
-  const scanTimer = useRef<number | null>(null)
   const panelScroll = useRef<HTMLDivElement | null>(null)
 
   // Params handed to the engine. `view`, `timeScale` and the display toggles
@@ -289,7 +295,8 @@ export default function App() {
       climate: preview ? standaloneClimate(preview.params) : activeClimate,
       landed: land,
       observing: observing || !!preview,
-      ...(land ? { lightAz: sun, lightEl: 0.55 } : {}),
+      // Half the dial is day, so twice round is one trip along the sun's arc.
+      ...(land ? { localTime: sun * 2 } : {}),
       mode: view === 'system' ? 'system' : 'single',
       sizeMode,
       timeScale,
@@ -418,7 +425,6 @@ export default function App() {
           ? { generatorVersion: CURRENT_GENERATOR_VERSION, texture: null, cloudTexture: null }
           : null),
       }))
-      setScan(null)
       setSavedSlug(null)
       setSelectedBodyIndex(null)
     },
@@ -437,7 +443,6 @@ export default function App() {
       texture: null,
       cloudTexture: null,
     }))
-    setScan(null)
     setSavedSlug(null)
     setSelectedBodyIndex(null)
     setWorldLocked(false)
@@ -456,7 +461,6 @@ export default function App() {
       })
       window.history.replaceState(null, '', '/')
       setName(m.name)
-      setScan(null)
       setSavedSlug(null)
       setWorldLocked(true)
       setSelectedBodyIndex(
@@ -540,7 +544,6 @@ export default function App() {
         preset: back.host.key,
       })
       setName(back.host.name)
-      setScan(null)
       setSavedSlug(null)
       setWorldLocked(true)
       return
@@ -549,7 +552,6 @@ export default function App() {
       setParams(sanitize(back.body.params))
       setSelectedBodyIndex(system.bodies.indexOf(back.body))
       setName(back.body.name)
-      setScan(null)
       setSavedSlug(null)
       setWorldLocked(isLittleWorldsOriginal(back.body.params) || !!back.body.params.texture)
       return
@@ -586,7 +588,6 @@ export default function App() {
       setParams(sanitize(b.params))
       setSelectedBodyIndex(i)
       setName(b.name)
-      setScan(null)
       setSavedSlug(null)
       setWorldLocked(isLittleWorldsOriginal(b.params) || !!b.params.texture)
       setView('single')
@@ -607,7 +608,6 @@ export default function App() {
       cloudTexture: null,
     })
     setName(`${sourceName} Clone`)
-    setScan(null)
     setSavedSlug(null)
     setSelectedBodyIndex(null)
     setWorldLocked(false)
@@ -696,7 +696,6 @@ export default function App() {
       setParams(sanitize(moon.params))
       setName(moon.name)
       setSelectedBodyIndex(index)
-      setScan(null)
       setSavedSlug(null)
       setWorldLocked(false)
       setView('single')
@@ -758,45 +757,6 @@ export default function App() {
     window.history.replaceState(null, '', s.slug.startsWith('local:') ? '/' : `/s/${s.slug}`)
   }, [])
 
-  /* --- scan ------------------------------------------------------------- */
-
-  const runScan = useCallback(() => {
-    if (scanning) return
-    setScanning(true)
-    setScan(null)
-    setScanNonce((n) => n + 1)
-    if (scanTimer.current) window.clearTimeout(scanTimer.current)
-    const token = window.setTimeout(() => {
-      // The sweep animation has been masking the wait, so the profile chunk
-      // has had 2.1 s of runway; a failed fetch just yields no reading.
-      import('./lib/scan')
-        .then((m) => m.computeScan(enginePar))
-        .then((result) => {
-          if (scanTimer.current === token) setScan(result)
-        })
-        .catch(() => {
-          if (scanTimer.current === token) notify('Scan failed. Run the spectrometer again.')
-        })
-        .finally(() => {
-          if (scanTimer.current === token) setScanning(false)
-        })
-    }, 2100)
-    scanTimer.current = token
-  }, [scanning, enginePar])
-  useEffect(() => {
-    if (scanTimer.current) window.clearTimeout(scanTimer.current)
-    scanTimer.current = null
-    setScanning(false)
-    setScan(null)
-  }, [params, activeClimate])
-
-  useEffect(
-    () => () => {
-      if (scanTimer.current) window.clearTimeout(scanTimer.current)
-    },
-    [],
-  )
-
   /* --- saving ----------------------------------------------------------- */
 
   const onSave = useCallback(async () => {
@@ -857,7 +817,7 @@ export default function App() {
    * and a world type all arrive here. Everything but a type is loaded whole and
    * locks itself by the identity rule the rest of the app already uses — a
    * canonical seed or a photographic map means a reference world, which you can
-   * explore and scan but not overwrite. A type has no world yet, so it rolls
+   * explore and land on but not overwrite. A type has no world yet, so it rolls
    * one.
    */
   const openCatalogWorld = useCallback(
@@ -883,7 +843,6 @@ export default function App() {
       } else {
         return
       }
-      setScan(null)
       setSavedSlug(null)
       setSelectedBodyIndex(null)
       setView('single')
@@ -940,7 +899,7 @@ export default function App() {
     function exit(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return
       if (screen === 'build') choose(null)
-      if (screen === 'analyze' || screen === 'land' || screen === 'time') setWorldsView('observe')
+      if (screen === 'land' || screen === 'time') setWorldsView('observe')
     }
     window.addEventListener('keydown', exit)
     return () => window.removeEventListener('keydown', exit)
@@ -953,7 +912,6 @@ export default function App() {
     setWorldLocked(false)
     setSelectedBodyIndex(null)
     setSavedSlug(null)
-    setScan(null)
     window.history.replaceState(null, '', '/')
     setWorldsView('build')
   }
@@ -977,7 +935,7 @@ export default function App() {
     setMap(true)
   }
   function takeMoment(branch: boolean) {
-    if (!moment || (!branch && !moment.canScan)) return
+    if (!moment || (!branch && !moment.reference)) return
     setName(moment.name + (branch ? ' branch' : ''))
     setParams(
       branch
@@ -994,8 +952,7 @@ export default function App() {
     setWorldLocked(!branch)
     setSavedSlug(null)
     window.history.replaceState(null, '', '/')
-    setScan(null)
-    setWorldsView(branch ? 'build' : 'analyze')
+    setWorldsView(branch ? 'build' : 'observe')
   }
   const preset = typeOf(params.preset)
   const subtitle =
@@ -1009,7 +966,7 @@ export default function App() {
   const PanelIcon = panelTitle?.[1]
   const parent = parentOf(params)
   return (
-    <div className="app" data-screen={screen} data-map={map} data-result={screen === 'analyze' && !!scan}>
+    <div className="app" data-screen={screen} data-map={map}>
       {screen === 'home' && <div className="panorama" aria-hidden="true" />}
       <header>
         <div className="identity">
@@ -1052,7 +1009,7 @@ export default function App() {
         </div>
         <nav className="modes" aria-label="World mode">
           <button
-            aria-pressed={observing || ['land', 'time', 'analyze'].includes(screen)}
+            aria-pressed={observing || ['land', 'time'].includes(screen)}
             onClick={() => go('observe')}
           >
             <Eye />
@@ -1143,21 +1100,22 @@ export default function App() {
             camera={camera}
             params={enginePar}
             system={climateSystem}
-            scanNonce={scanNonce}
             resetNonce={resetNonce}
             onPick={visitBody}
             onPickMoon={visitReference}
             onPickParent={visitParent}
+            onGround={onGround}
             background={nebulaCss(display.nebula)}
           />
           {!home && !observing && !map && (
             <div className="title-block">
-              <span className="eyebrow">{land ? 'Surface view' : preview ? 'Deep time' : subtitle}</span>
+              <span className="eyebrow">{land ? (touchedDown ? 'Surface view' : 'Descending…') : preview ? 'Deep time' : subtitle}</span>
               <h2>{preview?.name ?? (view === 'system' ? system.name : name)}</h2>
               {land && parent && (
                 <p>
                   {SOLAR.find((s) => s.key === parent.key)?.name ?? parent.key} ·{' '}
                   {((2 * Math.asin(parent.radius / parent.distance) * 180) / Math.PI).toFixed(1)}° across
+                  {params.preset === 'titan' && ', above the haze'}
                 </p>
               )}
               {back && (screen === 'build' || screen === 'system') && (
@@ -1218,9 +1176,7 @@ export default function App() {
           )}
           {!home && !observing && !map && screen !== 'time' && (
             <div className="view-controls">
-              {(screen === 'analyze' || screen === 'browse') && (
-                <button onClick={() => go('observe')}>Visit world</button>
-              )}
+              {screen === 'browse' && <button onClick={() => go('observe')}>Visit world</button>}
               {screen === 'build' && !tool && (
                 <button
                   aria-label={timeScale ? 'Pause' : 'Play'}
@@ -1255,19 +1211,15 @@ export default function App() {
                 change={(strokes) => setParam('strokes', strokes)}
               />
             )}
-            {screen === 'analyze' && scan && <Spectrum key={scanNonce} scan={scan} />}
           </Suspense>
           {land && (
             <div className="landing">
-              <div className="row">
-                <LookButtons move={(action) => camera.current?.(action)} />
-                <button onClick={() => go('observe')}>Fly up ↑</button>
-              </div>
+              <LookButtons move={(action) => camera.current?.(action)} />
               <label>
-                Sun direction · {Math.round(sun * 360)}°
+                Local time · {clock(sun)}
                 <input
-                  aria-label="Local sun direction"
-                  aria-valuetext={Math.round(sun * 360) + '°'}
+                  aria-label="Local time"
+                  aria-valuetext={clock(sun)}
                   type="range"
                   min="0"
                   max="1"
@@ -1279,9 +1231,9 @@ export default function App() {
               <div className="sun-presets" role="group" aria-label="Local lighting">
                 {(
                   [
-                    ['Morning', 0.025],
-                    ['Noon', 0.21],
-                    ['Evening', 0.38],
+                    ['Morning', 0.1],
+                    ['Noon', 0.25],
+                    ['Sunset', 0.48],
                     ['Night', 0.71],
                   ] as const
                 ).map(([label, value]) => (
@@ -1290,6 +1242,7 @@ export default function App() {
                   </button>
                 ))}
               </div>
+              <button onClick={() => go('observe')}>Fly up ↑</button>
               {historicalAge ? (
                 <small>Illustrative landing site · Local terrain and light are simulated.</small>
               ) : (
@@ -1343,7 +1296,7 @@ export default function App() {
             closeCreator={() => setCreating(false)}
             name={name}
             params={enginePar}
-            scan={scan}
+            touchedDown={touchedDown}
             worlds={worlds}
             system={system}
             go={go}
@@ -1369,7 +1322,7 @@ export default function App() {
                   initialAge={referenceAge(params)}
                   show={showMoment}
                   branch={() => takeMoment(true)}
-                  scan={() => takeMoment(false)}
+                  visit={() => takeMoment(false)}
                 />
               )}
               {screen === 'build' && painting && (
@@ -1434,10 +1387,6 @@ export default function App() {
                         onPreset={applyPreset}
                       />
                     </Suspense>
-                  )}
-
-                  {worldsView === 'analyze' && (
-                    <ScanPanel worldName={name} scan={scan} scanning={scanning} onScan={runScan} />
                   )}
 
                   {worldsView === 'browse' && (

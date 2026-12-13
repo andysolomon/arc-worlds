@@ -208,32 +208,11 @@ export const ATMO_FRAG = /* glsl */ `
 uniform vec3 uC;
 uniform float uI;
 uniform vec3 uSunWorld;
-${GRAIN}
-uniform float uLanding;
 varying vec3 vRay;
 varying vec3 vCenter;
 void main(){
   vec3 ray = normalize(vRay);
   vec3 uLv = mat3(viewMatrix)*uSunWorld;
-  if (uLanding > .5) {
-    // The observer is inside the shell. Both the horizon and solar glare
-    // follow the viewing ray as the visitor looks up or turns around.
-    vec3 zenith = -normalize(vCenter);
-    float elevation = dot(zenith,uLv);
-    float day = smoothstep(-.16,.32,elevation);
-    float dusk = (1.-smoothstep(.0,.55,abs(elevation))) * smoothstep(-.21,-.02,elevation);
-    float horizon = exp(-4.*abs(dot(zenith,ray)));
-    float solar = max(0.,dot(ray,uLv));
-    vec3 sky = mix(uC*.66,sqrt(uC)*.9,horizon);
-    sky = mix(sky,vec3(1.,.49,.16),dusk*horizon*.87);
-    vec3 worldRay = ray * mat3(viewMatrix);
-    vec2 uv = worldRay.xy * vec2(2.,5.) / max(.23,dot(zenith,ray)+.21);
-    float cirrus = grain(uv)*.55 + grain(uv*2.4)*.28 + grain(uv*6.2)*.17;
-    sky = mix(sky, vec3(1.,.87,.72),.28*smoothstep(.43,.84,cirrus)*smoothstep(.0,.32,dot(zenith,ray)));
-    sky += vec3(1.,.73,.42)*(.45*pow(solar,14.)+.6*pow(solar,275.));
-    gl_FragColor = vec4(sky, clamp(.94*day+.28*dusk,.0,1.));
-    return;
-  }
   vec3 tangent = dot(vCenter,ray)*ray-vCenter;
   float altitude = max(0.,length(tangent)-1.);
   float day = smoothstep(-.23,.52,dot(normalize(tangent),uLv));
@@ -242,10 +221,9 @@ void main(){
 }
 `
 
-/** Close-range grain and fault lines in local terrain coordinates. Analytic
- * filtering fades the fine octaves before they shimmer near the horizon. */
-export const GROUND_DETAIL = `
-uniform float uLanding;
+/** Europa's fault lines, in globe coordinates. Analytic filtering fades them
+ * before they shimmer toward the limb. */
+export const ICE_FAULTS = `
 uniform vec4 uAtmosphere;
 uniform vec3 uSunWorld;
 uniform float uBodyStyle;
@@ -264,26 +242,5 @@ vec3 iceFaults(vec3 base) {
   float fault = 1.-smoothstep(.0007,.002+edge,d);
   vec3 ice = mix(base,vec3(.52,.66,.78),.48) * (.73 + .34*cloud);
   return mix(ice,vec3(.23,.09,.047),fault*(.19+.41*cloud));
-}
-vec3 groundDetail(vec3 base) {
-  vec2 p = vGround.xy * 210.;
-  float footprint = length(fwidth(p));
-  float drift = grain(p*.68);
-  float textureValue = drift*.55 + grain(p*4.)*.28 + grain(p*25.)*.17;
-  float grit = grain(p*4.7) + .5*grain(p*13.3);
-  vec3 rock = base*(.31 + textureValue + grit*.22);
-  rock *= .68+.52*grain(p*.4+drift*.3);
-  float strata = grain(p*vec2(7.,2.) + grit*.52);
-  rock *= .65+.7*strata;
-  if (uLanding > 1.5) {
-    // A warped noise contour gives long, irregular fractures without a grid.
-    vec2 q = p * vec2(.34,.12);
-    float fault = grain(q+drift*.06) + .17*grain(q*2.7) + .036*textureValue;
-    float line = abs(fault - .57)*4.;
-    float crack = (1.-smoothstep(.01,.065+footprint,line))*(1.-smoothstep(.01,.16,footprint));
-    rock = mix(rock, vec3(.30,.15,.08),crack*.8);
-    rock += vec3(.16)*smoothstep(.04,.09,line)*(1.-smoothstep(.09,.19,line));
-  }
-  return mix(rock,base,smoothstep(.025,.3,footprint));
 }
 `
