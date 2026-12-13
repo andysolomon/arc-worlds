@@ -2,6 +2,7 @@ import earthAges from '../data/earth-ages.json'
 import * as THREE from 'three'
 import type { BakeWorkerRequest, BakeWorkerResponse } from './bake.worker'
 import type { GroundScene } from './ground/scene'
+import { glide } from './glide'
 import { customRing, moonGeo, ringGeo, ringMaterial, toneTex } from './materials'
 import { mulberry32, type Noise3 } from './noise'
 import { comparesDepth } from './shadow-support'
@@ -3776,7 +3777,8 @@ export class PlanetViewport {
 
     if (this.warmShaders()) return
 
-    const dt = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0.016
+    const gap = this.lastT ? (now - this.lastT) / 1000 : 0.016
+    const dt = Math.min(0.1, gap)
     this.lastT = now
 
     const tScale = this.p?.timeScale ?? 1
@@ -3807,15 +3809,16 @@ export class PlanetViewport {
           this.camZ = T.z
           this.tgt = null
         }
-      } else {
-        this.velY *= 0.94
-        this.velX *= 0.94
-        if (Math.abs(this.velY) < 0.0001) this.velY = 0
-        if (Math.abs(this.velX) < 0.0001) this.velX = 0
-        if (this.standing) this.turn(this.velY, this.velX)
+      } else if (this.velX || this.velY) {
+        // No frame may jump more than a quarter second's glide.
+        const y = glide(this.velY, Math.min(0.25, gap))
+        const x = glide(this.velX, Math.min(0.25, gap))
+        this.velY = Math.abs(y.speed) < 0.0001 ? 0 : y.speed
+        this.velX = Math.abs(x.speed) < 0.0001 ? 0 : x.speed
+        if (this.standing) this.turn(y.travel, x.travel)
         else {
-          this.rotY += this.velY
-          this.rotX = Math.max(-1.32, Math.min(1.32, this.rotX + this.velX))
+          this.rotY += y.travel
+          this.rotX = Math.max(-1.32, Math.min(1.32, this.rotX + x.travel))
         }
       }
     }

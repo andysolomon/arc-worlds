@@ -860,6 +860,7 @@ Walking, weather and clouds that move are not part of this.
       held sideways two columns on every other screen (`src/sideways.css`).
 - [x] Follow the finger when dragging, glide after a flick, and zoom by pinch,
       wheel or the plus and minus keys.
+- [x] Slow a glide by time, not by frames, so it lasts as long on every device.
 - [x] Redraw after the browser takes the graphics context away and returns it.
 - [x] Skip scenery that is out of view and thin out distant plants.
 - [x] Draw more pixels per point on small screens, within a fixed pixel budget.

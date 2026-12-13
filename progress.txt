@@ -1964,6 +1964,9 @@ DONE
   and swallows every scroll.
 - Dragging follows the finger and glides; pinch, wheel and keys zoom. Nights
   lose their colour. Grass reaches the visitor's feet.
+- Glides slow by elapsed time (`src/engine/glide.ts`). They slowed per frame, so
+  a flick under software rendering kept drawing for 97 s; it now takes 4 s. CI
+  found this: the flick test timed out on a runner with no GPU.
 
 VERIFICATION
 - iPhone 17 Pro and iPad Pro 13-inch (iOS 26.5) and iPhone 16e (iOS 18.4)

@@ -59,22 +59,37 @@ test.describe('touch screens', () => {
 })
 
 test('a flick glides to rest, and then nothing is drawn', async ({ page }) => {
-  const canvas = page.locator('canvas')
-  const frames = async () => Number(await canvas.getAttribute('data-frames'))
+  test.slow() // a landscape takes a runner without a GPU over a second a frame
+  // Count draws at the source: the published frame count only moves every tenth frame.
+  await page.addInitScript(() => {
+    const counter = window as unknown as { draws: number }
+    counter.draws = 0
+    const draw = WebGL2RenderingContext.prototype.drawElements
+    WebGL2RenderingContext.prototype.drawElements = function (...args) {
+      counter.draws++
+      return draw.apply(this, args)
+    }
+  })
+  const draws = () => page.evaluate(() => (window as unknown as { draws: number }).draws)
+  const atRest = () =>
+    expect
+      .poll(async () => {
+        const before = await draws()
+        await page.waitForTimeout(1200)
+        return (await draws()) - before
+      }, { timeout: 60_000 })
+      .toBe(0)
   await page.goto('/')
   await button(page, 'Visit world').click()
   await land(page)
-  await page.waitForTimeout(1200)
-  const before = await frames()
+  await atRest()
+  const before = await draws()
   await page.mouse.move(700, 300)
   await page.mouse.down()
-  await page.mouse.move(400, 300, { steps: 6 })
+  await page.mouse.move(400, 300, { steps: 3 })
   await page.mouse.up()
-  await page.waitForTimeout(4000)
-  const after = await frames()
-  expect(after).toBeGreaterThan(before)
-  await page.waitForTimeout(1200)
-  expect(await frames()).toBe(after)
+  expect(await draws()).toBeGreaterThan(before)
+  await atRest()
 })
 
 test('the surface is drawn again after the browser takes the graphics away', async ({ page }) => {
