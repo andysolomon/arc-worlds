@@ -1922,10 +1922,12 @@ VERIFICATION
   database schema or vercel.json changes, so no db:push was needed.
 - Smoke test on the live alias: index 200 (title "Arc Worlds"),
   /history/earth.webp 200 (1.4 MB), /api/worlds 200 (JSON).
+- The deployed source was then committed (b1ce424) and merged into main through
+  PR #28, after its typecheck, lint, unit and end-to-end checks passed.
 
 NOT DONE
-- Not pushed to GitHub. The deployed code exists only in this worktree until it
-  is committed and pushed.
+- The Performance workflow did not run on PR #28: GitHub has it disabled for
+  inactivity (disabled_inactivity).
 - The 56 Playwright tests and the performance gates were not rerun for this
   deploy; they last passed before the preview deploy on the same code.
 - Not exercised on production: saving a world, a shared /w/:slug link, or the

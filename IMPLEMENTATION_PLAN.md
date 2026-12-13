@@ -830,5 +830,5 @@ updates remain future work.
 ### 31. Production deployment (2026-12-12)
 
 - [x] Deploy the current worktree to the `little-worlds` production project and
-      confirm the live alias serves it. No Git push; the deploy was built from
-      the local worktree, so the production source is not yet on a branch.
+      confirm the live alias serves it. The deploy was built from the local
+      worktree; that source then reached `main` through PR #28.
