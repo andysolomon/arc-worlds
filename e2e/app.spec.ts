@@ -31,10 +31,17 @@ async function awaitGeometry(page: Page): Promise<void> {
   await expect.poll(() => hasDrawnGeometry(page), { timeout: 30_000 }).toBe(true)
 }
 
+/** The surface is generated on arrival; the engine names the site once it is drawn. */
+async function awaitGround(page: Page, preset: string): Promise<void> {
+  await expect(page.locator('canvas')).toHaveAttribute('data-ground', new RegExp(`^${preset}:`), {
+    timeout: 30_000,
+  })
+}
+
 /** Open one tool inside the consolidated Worlds workspace. */
-async function openWorldTool(page: Page, tool: 'Sculpt' | 'Scan' | 'Browse'): Promise<void> {
+async function openWorldTool(page: Page, tool: 'Sculpt' | 'Land' | 'Browse'): Promise<void> {
   await page.getByRole('tab', { name: 'Worlds' }).click()
-  if (tool === 'Scan') await page.getByRole('button', { name: 'Observe', exact: true }).click()
+  if (tool === 'Land') await page.getByRole('button', { name: 'Observe', exact: true }).click()
   if (tool !== 'Browse') await page.getByRole('button', { name: tool, exact: true }).click()
 }
 
@@ -92,15 +99,14 @@ test('renders a planet on first load', async ({ page }) => {
   await awaitGeometry(page)
 })
 
-test('Worlds is the single workspace for building, analysis, and saved worlds', async ({ page }) => {
+test('Worlds is the single workspace for building, visiting, and saved worlds', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('tab')).toHaveCount(2)
   await expect(page.getByRole('tab', { name: 'Worlds' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('tab', { name: 'Systems' })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Sculpt' })).toHaveCount(0)
-  await expect(page.getByRole('tab', { name: 'Scan' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Sculpt', exact: true })).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.getByRole('button', { name: 'Scan', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /scan|spectrometer/i })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Browse', exact: true })).toBeVisible()
 })
 
@@ -361,23 +367,6 @@ test('settings are reachable from either tab and remembered', async ({ page }) =
   })
 })
 
-test('the spectrometer reports a real planet with its measured profile', async ({ page }) => {
-  await page.goto('/')
-  await openSystems(page)
-  await page.getByRole('button', { name: /Saturn/ }).click()
-  await expect(page.getByRole('heading', { name: 'Saturn' })).toBeVisible()
-
-  await openWorldTool(page, 'Scan')
-  await page.getByRole('button', { name: /Run spectrometer on Saturn/ }).click()
-
-  // The sweep animation is deliberately ~2.1s before the reading lands.
-  await expect(page.getByText('no surface')).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText('Hydrogen', { exact: false }).first()).toBeVisible()
-
-  await page.getByRole('button', { name: 'Light' }).click()
-  await expect(page.locator('.spectrum')).toBeVisible()
-})
-
 test('the orbit view renders the solar system', async ({ page }) => {
   await page.goto('/')
   await openSystems(page)
@@ -482,7 +471,7 @@ test('a system can be filled without ever leaving the Systems tab', async ({ pag
   // expectation follows the family rather than hardcoding "II".
   const first = await page.getByLabel('Name of world 1').inputValue()
   const base = first.replace(/ (?:II|III|IV)$/, '')
-  await page.locator('.scan-card').first().getByRole('button', { name: /^Duplicate/ }).click()
+  await page.locator('.body-card').first().getByRole('button', { name: /^Duplicate/ }).click()
   await expect(page.getByLabel('Name of world 5')).toHaveValue(
     new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} (?:II|III|IV|V)$`),
   )
@@ -515,13 +504,13 @@ test('adding a world never edits a read-only system in place', async ({ page }) 
 })
 
 test('moving Earth to the sixth-planet orbit freezes its water and biosphere', async ({ page }) => {
-  test.slow() // system edit, a fresh v2 terrain artifact, and the scan sweep
+  test.slow() // system edit, and a fresh v2 terrain artifact
   await page.goto('/')
   await openSystems(page)
   await expect(page.getByRole('button', { name: /^Earth/ })).toContainText(/surface water/)
 
   await page.getByRole('button', { name: 'Duplicate & edit' }).click()
-  const earthEditor = page.locator('.scan-card').filter({
+  const earthEditor = page.locator('.body-card').filter({
     has: page.getByLabel('Name of world 3'),
   })
   await expect(earthEditor.getByLabel('Name of world 3')).toHaveValue('Earth')
@@ -538,13 +527,6 @@ test('moving Earth to the sixth-planet orbit freezes its water and biosphere', a
   await page.getByRole('button', { name: /^Earth/ }).click()
   await expect(page.getByRole('heading', { name: 'Earth' })).toBeVisible()
   await awaitGeometry(page)
-
-  await openWorldTool(page, 'Scan')
-  await page.getByRole('button', { name: /Run spectrometer on Earth/ }).click()
-  await expect(page.getByText(/globally frozen/)).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('button', { name: 'Surface & water' }).click()
-  await expect(page.getByText(/Water — frozen, everywhere/)).toBeVisible()
-  await expect(page.getByText('No biosignature', { exact: true })).toBeVisible()
 })
 
 test('an imagined system is never presented as a measured one', async ({ page }) => {
@@ -782,7 +764,7 @@ test('turning moons off skips their geometry and their paths', async ({ page }) 
   await expect.poll(() => datum(page, 'lines')).toBe(0)
 })
 
-test('Pluto is there, odd orbit and all, and scans as itself', async ({ page }) => {
+test('Pluto is there, odd orbit and all, and can be landed on', async ({ page }) => {
   await page.goto('/')
   await openSystems(page)
 
@@ -793,14 +775,9 @@ test('Pluto is there, odd orbit and all, and scans as itself', async ({ page }) 
   await expect(page.getByRole('heading', { name: 'Pluto' })).toBeVisible()
 
   // No photographic map exists for it, so the procedural renderer carries it —
-  // and its measured identity survives that, all the way into the spectrometer.
-  await openWorldTool(page, 'Scan')
-  await page.getByRole('button', { name: /Run spectrometer on Pluto/ }).click()
-  await expect(page.getByText('Thin nitrogen, seasonally alive')).toBeVisible({ timeout: 15_000 })
-
-  // The heart lives in the surface reading, and the panel opens on Atmosphere.
-  await page.getByRole('button', { name: 'Surface & water' }).click()
-  await expect(page.getByText('Sputnik Planitia', { exact: false }).first()).toBeVisible()
+  // and it has ground to stand on.
+  await openWorldTool(page, 'Land')
+  await awaitGround(page, 'pluto')
 })
 
 test('the Worlds tab aims Add at any saved system, and warns before a duplicate', async ({ page }) => {
@@ -883,7 +860,7 @@ test('TRAPPIST-1 wears measured orbits on imagined worlds', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'TRAPPIST-1 e' })).toBeVisible()
 })
 
-test('an ancient world loads whole and scans as a reconstruction', async ({ page }) => {
+test('an ancient world loads whole and can be landed on', async ({ page }) => {
   await page.goto('/')
   // Ancient worlds live in the Worlds list, alongside every other world.
   await openWorldTool(page, 'Browse')
@@ -891,14 +868,8 @@ test('an ancient world loads whole and scans as a reconstruction', async ({ page
   await expect(page.getByRole('heading', { name: 'Archean Earth' })).toBeVisible()
   await expect(page.getByText(/archean world/i)).toBeVisible()
 
-  // The reconstruction says it is one, in its first breath.
-  await openWorldTool(page, 'Scan')
-  await page.getByRole('button', { name: /Run spectrometer on Archean Earth/ }).click()
-  await expect(page.getByText('Reconstructed · An oxygen-poor atmosphere')).toBeVisible({ timeout: 15_000 })
-
-  // The biosignature verdict renders in the surface section, not the default.
-  await page.getByRole('button', { name: 'Surface & water' }).click()
-  await expect(page.getByText('Evidence of microbial life')).toBeVisible()
+  await openWorldTool(page, 'Land')
+  await awaitGround(page, 'archean')
 })
 
 test('Pandora orbits Polyphemus, and is still a whole world', async ({ page }) => {
@@ -912,7 +883,7 @@ test('Pandora orbits Polyphemus, and is still a whole world', async ({ page }) =
   await expect(page.getByRole('button', { name: /Visit/ })).toHaveCount(2)
 
   // It orbits its planet rather than the star, and the orbit view draws it
-  // there — a satellite that is nonetheless visitable and scannable.
+  // there — a satellite that is nonetheless visitable.
   await page.getByRole('button', { name: 'Orbit view' }).click()
   await awaitGeometry(page)
 
@@ -920,12 +891,8 @@ test('Pandora orbits Polyphemus, and is still a whole world', async ({ page }) =
   await page.getByRole('button', { name: /Pandora/ }).click()
   await expect(page.getByRole('heading', { name: 'Pandora' })).toBeVisible()
 
-  await openWorldTool(page, 'Scan')
-  await page.getByRole('button', { name: /Run spectrometer on Pandora/ }).click()
-  await expect(page.getByText('Fiction: rich air, wrong for us')).toBeVisible({ timeout: 15_000 })
-
-  await page.getByRole('button', { name: 'Surface & water' }).click()
-  await expect(page.getByText('Strong — and networked')).toBeVisible()
+  await openWorldTool(page, 'Land')
+  await awaitGround(page, 'pandora')
 })
 
 test('satellites keep moving in orbit view and in the Worlds parent view', async ({ page }) => {
@@ -1011,7 +978,7 @@ test('the universe is yours to tune, and the sky survives a reload', async ({ pa
   await expect(page.locator('[data-nebula="on"]')).toBeVisible()
 })
 
-test('a moon is a world you can visit and scan', async ({ page }) => {
+test('a moon is a world you can visit and land on', async ({ page }) => {
   await page.goto('/')
   await openSystems(page)
   await page.getByRole('button', { name: /Jupiter/ }).click()
@@ -1023,24 +990,19 @@ test('a moon is a world you can visit and scan', async ({ page }) => {
   await page.getByRole('button', { name: 'Europa', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Europa' })).toBeVisible()
 
-  // It arrives as a world in its own right, scanning from measured prose
-  // rather than from the sliders.
-  await openWorldTool(page, 'Scan')
-  await page.getByRole('button', { name: /Run spectrometer on Europa/ }).click()
-  await expect(page.getByText('Thin oxygen, made by radiation')).toBeVisible({ timeout: 15_000 })
-
-  // The ocean is the headline, and it lives in the surface section.
-  await page.getByRole('button', { name: 'Surface & water' }).click()
-  await expect(page.getByText('a global ocean, under the ice')).toBeVisible()
+  // It arrives as a world in its own right, with Jupiter over its ice.
+  await openWorldTool(page, 'Land')
+  await awaitGround(page, 'europa')
+  await expect(page.getByText('Jupiter · 12.0° across')).toBeVisible()
 
   // The measured moon stays immutable. Its clone is a new icy world that can
-  // be reseeded and no longer receives Europa's canonical reading.
+  // be reseeded and no longer has Jupiter in its sky.
   await openWorldTool(page, 'Sculpt')
   await page.getByRole('button', { name: 'Clone Europa to build' }).click()
   await page.getByLabel('Seed', { exact: true }).fill('12345')
-  await openWorldTool(page, 'Scan')
-  await page.getByRole('button', { name: /Run spectrometer on Europa/ }).click()
-  await expect(page.getByText('Thin oxygen, made by radiation')).toHaveCount(0, { timeout: 15_000 })
+  await openWorldTool(page, 'Land')
+  await awaitGround(page, 'europa')
+  await expect(page.getByText(/° across/)).toHaveCount(0)
 })
 
 test('you can give a world of your own a moon', async ({ page }) => {

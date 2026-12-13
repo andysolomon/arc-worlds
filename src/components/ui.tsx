@@ -88,11 +88,3 @@ export function Segmented<T extends string>({
     </div>
   )
 }
-
-export function Bar({ width, color }: { width: string; color?: string }) {
-  return (
-    <div className="bar-track">
-      <div className="bar-fill" style={{ width, ...(color ? { background: color } : null) }} />
-    </div>
-  )
-}

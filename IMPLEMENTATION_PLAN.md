@@ -832,3 +832,38 @@ updates remain future work.
 - [x] Deploy the current worktree to the `little-worlds` production project and
       confirm the live alias serves it. The deploy was built from the local
       worktree; that source then reached `main` through PR #28.
+
+### 32. Scanning removed, surface view rebuilt (2026-12-13)
+
+This supersedes every earlier mention of Scan, Analyze and the spectrometer.
+
+- [x] Remove the Scan and Analyze destinations, the spectrometer datasets, the
+      chart and the scan effect. Two expeditions now ask for a landing instead.
+- [x] Replace the close-up of the globe with a landing site in metres, built in
+      a worker and loaded on the first landing (`src/engine/ground/`).
+- [x] Compute each sky and the light on the ground from that world's air, with
+      black skies where there is none.
+- [x] Give each world its own landforms, rocks, water and plants, and place
+      parent planets and moons at their true angular size.
+- [x] Replace sun direction with local time and shrink the landing controls.
+- [x] Return to the globe with a message if the site cannot be built.
+- [x] Cover sites, skies and terrain with unit tests, and idling, the round trip
+      and the failure path with browser tests.
+
+Walking, weather and clouds that move are not part of this.
+
+### 33. Phones, tablets and desktop (2026-12-13)
+
+- [x] Draw shadows where the GPU cannot compare depths. On the iOS simulators
+      everything near the visitor was black. The app now tests for it once.
+- [x] Keep every landing control on screen upright and sideways, and give phones
+      held sideways two columns on every other screen (`src/sideways.css`).
+- [x] Follow the finger when dragging, glide after a flick, and zoom by pinch,
+      wheel or the plus and minus keys.
+- [x] Slow a glide by time, not by frames, so it lasts as long on every device.
+- [x] Redraw after the browser takes the graphics context away and returns it.
+- [x] Skip scenery that is out of view and thin out distant plants.
+- [x] Draw more pixels per point on small screens, within a fixed pixel budget.
+- [x] Fit long world names to the Observe column without breaking a word.
+- [x] Cover layouts, gliding and recovery with browser tests
+      (`e2e/devices.spec.ts`).

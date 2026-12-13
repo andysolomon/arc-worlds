@@ -1,8 +1,11 @@
 import earthAges from '../data/earth-ages.json'
 import * as THREE from 'three'
 import type { BakeWorkerRequest, BakeWorkerResponse } from './bake.worker'
+import type { GroundScene } from './ground/scene'
+import { glide } from './glide'
 import { customRing, moonGeo, ringGeo, ringMaterial, toneTex } from './materials'
 import { mulberry32, type Noise3 } from './noise'
+import { comparesDepth } from './shadow-support'
 import { skyFrom } from './sky'
 import { makeSurface, noiseFor } from './surface'
 import { parentOf, REAL, realFor } from './planets'
@@ -12,7 +15,7 @@ import {
   satMult, satRadii, satRank, satTempo, SIZE_MAX, sizeMap, starSize,
   systemStretch, tempoFor, visDist, YEAR_SEC,
 } from './scale'
-import { GROUND_DETAIL, ATMO_FRAG, ATMO_VERT, GAS_FRAG, GAS_VERT, SUN_FRAG, SUN_VERT } from './shaders'
+import { ICE_FAULTS, ATMO_FRAG, ATMO_VERT, GAS_FRAG, GAS_VERT, SUN_FRAG, SUN_VERT } from './shaders'
 import { heightAt, heightFieldFrom, type HeightField } from './heightfield'
 import type { Moon, PlanetParams, PresetKey, RingConfig, SystemBody, SystemDef } from './types'
 import { V2TerrainClient } from './v2/client'
@@ -24,9 +27,12 @@ interface MoonInstance {
   orbit: THREE.Group
   mesh: THREE.Mesh
   line: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>
-  /** Drawn radius, in planet radii. */
+  /** Drawn radius and distance, in planet radii. */
   r: number
   d: number
+  /** True radius and distance in the same unit, for the view from the ground. */
+  size: number
+  a: number
   e: number
   P: number
   phase: number
@@ -40,6 +46,26 @@ interface MoonInstance {
 
 /** Orbit-path opacity when shown. Hidden paths fade to 0 and back on hover. */
 const PATH_OPACITY = 0.55
+
+/** Looking a touch above level, which puts the horizon in the lower third. */
+const LEVEL_PITCH = 0.06
+/** On an upright screen the controls cover the foot of the view, so look lower. */
+const UPRIGHT_PITCH = -0.07
+/** Widest and narrowest the visitor can look on the ground, as a zoom. */
+const LENS = [1, 3] as const
+/** How many pixels a landscape may fill before density stops rising. */
+const GROUND_PIXELS = 1.6e6
+
+/**
+ * How much the visitor sees from top to bottom, in degrees. An upright phone
+ * gets more, or it would be a slot; a phone on its side gets less, or the edges
+ * of so wide a view would stretch.
+ */
+export function groundFov(aspect: number): number {
+  return aspect < 1 ? Math.min(66, 54 / aspect ** 0.4) : aspect > 2 ? 54 * (2 / aspect) ** 0.7 : 54
+}
+
+const stillness = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
  * How far out the real sky is drawn — inside the starfield, so a planet passes
@@ -386,7 +412,6 @@ export class PlanetViewport {
   private clouds: THREE.Mesh
   private atmo: THREE.Mesh
   private stars: THREE.Points
-  private scanRing: THREE.Mesh
   private ring: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
   private texMesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
   private gasMesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
@@ -442,6 +467,8 @@ export class PlanetViewport {
   private compiling: Promise<void> | null = null
   private inView = true
   private pixelRatio: number
+  /** The most this machine has shown it can draw smoothly. */
+  private ratioLimit = 3
   private slowFrames = 0
   private lastPublishedTriangles = -1
   private lastPublishedSunScale = Number.NaN
@@ -489,8 +516,6 @@ export class PlanetViewport {
   private cloudKey = ''
   private cloudsPending = false
   private cloudLast = 0
-  private scanT0 = 0
-  private scanDur = 2000
   private mode: 'single' | 'system' = 'single'
   private sizeMode = ''
   private lastT = 0
@@ -535,6 +560,8 @@ export class PlanetViewport {
   private rotX = 0.16
   private velY = 0
   private velX = 0
+  /** When the last drag moved, to tell a flick from a drag that came to rest. */
+  private movedAt = 0
   private dragging = false
   private camZ = 3.15
   private camR = 3.15
@@ -615,7 +642,10 @@ export class PlanetViewport {
     // every material in the scene mid-frame — which left the cloud shell
     // sampling a shadow map that was being replaced underneath it, and painted
     // Earth's weather black.
-    renderer.shadowMap.type = THREE.PCFShadowMap
+    // A GPU that cannot compare depths gets the plain map: crisper edges, but
+    // shadows rather than a black world.
+    renderer.shadowMap.type = comparesDepth(renderer.getContext() as WebGL2RenderingContext) ? THREE.PCFShadowMap : THREE.BasicShadowMap
+    renderer.resetState()
     // Enough to resolve a moon's silhouette across the box the shadow camera
     // covers: at 1024 over ten units, our Moon's shadow is about 60 texels.
     this.sun.shadow.mapSize.set(1024, 1024)
@@ -643,18 +673,17 @@ export class PlanetViewport {
       shader.uniforms.uAtmosphere = this.air
       shader.uniforms.uBodyStyle = this.bodyStyle
       shader.uniforms.uSunWorld = {value:this.sunDir}
-      shader.uniforms.uLanding = this.landingDetail
       shader.vertexShader = 'uniform float uBodyStyle; varying vec3 vGround;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>', `#include <begin_vertex>
           vGround = position;
           // Preserve local relief on the surface and temper exaggerated heights at orbital scale.
           if (uBodyStyle == 1. || uBodyStyle == 2.) transformed = mix(normalize(position),position,.12);`,
       )
-      shader.fragmentShader = GROUND_DETAIL + shader.fragmentShader.replace(
+      shader.fragmentShader = ICE_FAULTS + shader.fragmentShader.replace(
         '#include <color_fragment>',
-        '#include <color_fragment>\nif (uLanding > 0.5) diffuseColor.rgb = groundDetail(diffuseColor.rgb); else if (uBodyStyle == 1.) diffuseColor.rgb = iceFaults(diffuseColor.rgb);',
+        '#include <color_fragment>\nif (uBodyStyle == 1.) diffuseColor.rgb = iceFaults(diffuseColor.rgb);',
       ).replace('#include <opaque_fragment>', `
-        if (uLanding < .5) {
+        {
           vec3 eye = normalize(vViewPosition);
           vec3 sunlight = mat3(viewMatrix) * uSunWorld;
           vec3 radial = normalize(-vViewPosition - viewMatrix[3].xyz);
@@ -727,7 +756,6 @@ export class PlanetViewport {
       new THREE.SphereGeometry(1.35, 64, 48),
       new THREE.ShaderMaterial({
         uniforms: {
-          uLanding: this.landingDetail,
           uC: { value: new THREE.Color(0x8fc7ff) },
           uI: { value: 1 },
           uSunWorld: { value: this.sunDir },
@@ -800,17 +828,6 @@ export class PlanetViewport {
     // identity, so the neutral setting cannot change a single pixel.
     renderer.toneMapping = THREE.LinearToneMapping
     renderer.toneMappingExposure = 1
-
-    this.scanRing = new THREE.Mesh(
-      new THREE.TorusGeometry(1, 0.012, 8, 90),
-      new THREE.MeshBasicMaterial({
-        color: 0xaff0d0, transparent: true, opacity: 0,
-        blending: THREE.AdditiveBlending, depthWrite: false,
-      }),
-    )
-    this.scanRing.rotation.x = Math.PI / 2
-    this.scanRing.visible = false
-    this.scene.add(this.scanRing)
 
     // Rings sit in the equatorial plane, outside the spinning body, so they
     // do not wobble with the surface rotation.
@@ -898,6 +915,15 @@ export class PlanetViewport {
       }
     }
     document.addEventListener('visibilitychange', this.visibilityHandler)
+    // Phones take the GPU away from a tab in the background. Three.js rebuilds
+    // what it can when it comes back, but a still view would never be redrawn.
+    cv.addEventListener('webglcontextrestored', () => {
+      this.ground?.restore()
+      this.sun.shadow.needsUpdate = true
+      this.dirty = true
+      this.forceRender = true
+      this.invalidate()
+    })
     this.resize()
 
     this.scheduleFrame()
@@ -918,41 +944,136 @@ export class PlanetViewport {
   }
 
   onReport?: (report: string) => void
-  private bearing = 0
-  private pitch = -.05
-  private readonly landingDetail = { value: 0 }
-  private ground = 1
-  private readonly zenith = new THREE.Vector3(.23, 0, .973).normalize()
-  private readonly forward = new THREE.Vector3()
-  private readonly side = new THREE.Vector3(0, 1, 0)
+  /** The visitor is on the ground, or the ground could not be built. */
+  onGround: ((standing: boolean) => void) | null = null
 
-  private measureGround() {
-    if (!this.p?.landed) return
-    // One ray on arrival or terrain replacement, never in the frame loop.
-    this.planet.updateWorldMatrix(true, false)
-    this.ray.set(this.tmpV.copy(this.zenith).multiplyScalar(2), this.forward.copy(this.zenith).negate())
-    const hit = this.ray.intersectObject(this.planet, false)[0]
-    this.ground = Math.max(hit?.point.length() ?? 1, this.water.visible ? this.water.scale.x : 0)
+  /* --- the surface view --------------------------------------------------- */
+
+  private bearing = 0
+  private pitch = LEVEL_PITCH
+  /** How far the visitor has zoomed in on the landscape. */
+  private lens = 1
+  /** The landing site, fetched with its renderer the first time anyone lands. */
+  private ground: GroundScene | null = null
+  /** Which world the visitor is landing on or standing on, or ''. */
+  private landing = ''
+  /** The site is built and compiled, so the frame now belongs to it. */
+  private standing = false
+  private readonly zenith = new THREE.Vector3(0.23, 0, 0.973).normalize()
+  private readonly ahead = new THREE.Vector3(0, 1, 0).cross(this.zenith).normalize()
+  private readonly right = new THREE.Vector3().crossVectors(this.ahead, this.zenith)
+  private readonly forward = new THREE.Vector3()
+
+  /**
+   * Build the site and step down onto it.
+   *
+   * The globe stays on screen and stays responsive until the ground is ready to
+   * draw, shaders included, so arriving is one cut rather than a blank canvas.
+   */
+  private async land(P: PlanetParams) {
+    const landing = [P.preset, P.seed, P.generatorVersion, P.texture ?? ''].join(':')
+    if (landing === this.landing) return
+    this.landing = landing
+    const stale = () => this.stopped || this.landing !== landing
+    try {
+      const [{ GroundScene }, { siteFor }] = await Promise.all([import('./ground/scene'), import('./ground/site')])
+      if (stale()) return
+      const site = siteFor(P)
+      if (this.ground?.key !== site.key) {
+        const ground = new GroundScene(site)
+        try {
+          await ground.load()
+          if (stale()) return ground.dispose()
+          ground.setSun(this.p?.localTime ?? 0.4)
+          await ground.compile(this.renderer)
+          if (stale()) return ground.dispose()
+        } catch (error) {
+          ground.dispose()
+          throw error
+        }
+        this.ground?.dispose()
+        this.ground = ground
+      }
+      this.standing = true
+      this.velX = this.velY = 0
+      this.faceAhead()
+      this.camera.up.copy(this.zenith)
+      this.renderer.domElement.dataset.ground = site.key
+      if (!stillness()) {
+        this.renderer.domElement.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' })
+      }
+      this.dirty = true
+      this.invalidate()
+      this.onGround?.(true)
+    } catch {
+      if (stale()) return
+      this.landing = ''
+      this.onGround?.(false)
+    }
   }
 
+  /** Back to the globe. The site is kept, so landing again is immediate. */
+  private leaveGround() {
+    this.landing = ''
+    if (!this.standing) return
+    this.standing = false
+    this.velX = this.velY = 0
+    this.camera.up.set(0, 1, 0)
+    this.spinG.visible = this.ringG.visible = true
+    ;(this.atmo.material as THREE.Material).visible = true
+    for (const mo of this.moons) mo.mesh.scale.setScalar(1)
+    delete this.renderer.domElement.dataset.ground
+    this.updateProjection()
+  }
+
+  private faceAhead() {
+    this.bearing = 0
+    this.pitch = this.camera.aspect < 1 ? UPRIGHT_PITCH : LEVEL_PITCH
+    this.zoomGround(1 / this.lens)
+  }
+
+  /** Turn the head, keeping short of straight up and straight down. */
+  private turn(dx: number, dy: number) {
+    this.bearing += dx
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dy, -1.3, 1.3)
+  }
+
+  private zoomGround(by: number) {
+    this.lens = THREE.MathUtils.clamp(this.lens * by, ...LENS)
+    this.updateProjection()
+  }
+
+  /** Aim both cameras: the one in space, for the sky, and the one on the ground. */
   private groundCamera() {
-    this.camera.up.copy(this.zenith)
-    this.camera.position.copy(this.zenith).multiplyScalar(this.ground + .006)
-    this.forward.crossVectors(this.side, this.zenith).applyAxisAngle(this.zenith, this.bearing)
-    this.forward.addScaledVector(this.zenith, Math.tan(this.pitch)).add(this.camera.position)
+    this.camera.position.copy(this.zenith)
+    this.forward.copy(this.ahead).applyAxisAngle(this.zenith, this.bearing).multiplyScalar(Math.cos(this.pitch))
+    this.forward.addScaledVector(this.zenith, Math.sin(this.pitch)).add(this.camera.position)
     this.camera.lookAt(this.forward)
+    this.ground!.look(this.bearing, this.pitch)
+  }
+
+  /**
+   * Hang a moon in this sky at the size it really looks.
+   *
+   * On the globe, orbits are squeezed so everything fits the frame, and from the
+   * surface that would leave a moon as wide as a dinner plate overhead. Time
+   * stands still down here, so where along its orbit a moon happens to be is
+   * arbitrary: put it above the horizon, and let the sun decide its phase.
+   */
+  private moonInSky(mo: MoonInstance, index: number) {
+    const bearing = -0.48 - index * 1.9
+    const height = 0.36 + (index % 3) * 0.16
+    const drawn = 60
+    const at = mo.mesh.position.copy(this.ahead).applyAxisAngle(this.zenith, bearing).multiplyScalar(Math.cos(height))
+    at.addScaledVector(this.zenith, Math.sin(height)).multiplyScalar(drawn).add(this.camera.position)
+    mo.orbit.updateWorldMatrix(true, false)
+    mo.orbit.worldToLocal(at)
+    mo.mesh.scale.setScalar(Math.max(0.0022, mo.size / mo.a) * (drawn / mo.r))
   }
 
   setParams(p: PlanetParams) {
     const projectionChanged = this.p?.observing !== p.observing || this.p?.landed !== p.landed
-    this.landingDetail.value = p.landed ? (p.preset === 'europa' ? 2 : 1) : 0
-    if (this.p?.landed && !p.landed) this.camZ = this.camR = 3.25
-    if (!!p.landed !== !!this.p?.landed) {
-      this.bearing = this.velX = this.velY = 0
-      this.pitch = -.05
-      this.camera.up.set(0, 1, 0)
-      this.camera.near = p.landed ? .0005 : .1
-    }
+    if (!p.landed) this.leaveGround()
     this.p = { ...p }
     if (projectionChanged) this.updateProjection()
     if (!p.historicalAge && this.renderer.domElement.dataset.epoch) delete this.renderer.domElement.dataset.epoch
@@ -970,23 +1091,15 @@ export class PlanetViewport {
     this.invalidate()
   }
 
-  /** Run the spectrometer sweep animation. */
-  scan(dur = 2000) {
-    this.scanT0 = performance.now()
-    this.scanDur = dur
-    this.scanRing.visible = true
-    this.invalidate()
-  }
-
   // Step the camera even with the simulation asleep, using the same bounds as drag and pinch.
   moveCamera(action: CameraMove) {
     this.tgt = null
     this.velX = this.velY = 0
     const dx = action === 'left' ? -0.24 : action === 'right' ? 0.24 : 0
     const dy = action === 'up' ? .15 : action === 'down' ? -.15 : 0
-    if (this.p?.landed) {
-      this.bearing -= dx
-      this.pitch = THREE.MathUtils.clamp(this.pitch + dy, -1.3, 1.3)
+    if (this.standing) {
+      if (action === 'in' || action === 'out') this.zoomGround(action === 'in' ? 1.25 : 0.8)
+      else this.turn(-dx / this.lens, dy / this.lens)
     } else if (action === 'wide' || action === 'day' || action === 'crescent') {
       const wide = action === 'wide'
       const phase = action === 'crescent' ? 1.86 : .78
@@ -1007,13 +1120,13 @@ export class PlanetViewport {
   }
 
   resetView() {
-    if (this.p?.observing) return this.moveCamera('day')
-    if (this.p?.landed) {
-      this.bearing = 0
-      this.pitch = -.05
+    if (this.standing) {
+      this.velX = this.velY = 0
+      this.faceAhead()
       this.invalidate()
       return
     }
+    if (this.p?.observing || this.p?.landed) return this.moveCamera('day')
     const z = this.fitZ || (this.mode === 'system' ? (this.sizeMode === 'scale' ? 86 : 11) : 3.15)
     this.tgt = { y: 0, x: 0.16, z }
     this.invalidate()
@@ -1029,6 +1142,8 @@ export class PlanetViewport {
     this.cloudWorker?.terminate()
     this.v2Terrain?.dispose()
     this.v2Terrain = null
+    this.ground?.dispose()
+    this.ground = null
     this.clearBodies()
     // Nothing can be warming up after this, so anything held back goes now.
     this.flushRetired()
@@ -1087,12 +1202,17 @@ export class PlanetViewport {
       p.y = e.clientY
       if (this.ptrs.size === 1) {
         this.moved += Math.abs(dx) + Math.abs(dy)
-        if (this.p?.landed) {
-          this.bearing -= dx * .005
-          this.pitch = Math.max(-1.3, Math.min(1.3, this.pitch + dy * .004))
+        if (this.standing) {
+          // The landscape stays under the finger that is dragging it.
+          const rate = (this.camera.fov * D2R) / this.cssH
+          this.velY = dx * rate
+          this.velX = dy * rate
+          this.turn(this.velY, this.velX)
+          this.movedAt = e.timeStamp
           this.invalidate()
           return
         }
+        this.movedAt = e.timeStamp
         this.velY = dx * 0.005
         this.velX = dy * 0.004
         this.rotY += this.velY
@@ -1100,7 +1220,8 @@ export class PlanetViewport {
       } else if (this.ptrs.size === 2) {
         const a = [...this.ptrs.values()]
         const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y)
-        this.camZ = Math.max(1.9, Math.min(this.zMax(), this.camZ * (this.pinchD / Math.max(1, d))))
+        if (this.standing) this.zoomGround(Math.max(1, d) / Math.max(1, this.pinchD))
+        else this.camZ = Math.max(1.9, Math.min(this.zMax(), this.camZ * (this.pinchD / Math.max(1, d))))
         this.pinchD = d
       }
       this.invalidate()
@@ -1110,8 +1231,10 @@ export class PlanetViewport {
       this.ptrs.delete(e.pointerId)
       if (this.ptrs.size === 0) {
         this.dragging = false
+        // Let go while still moving and it glides on. Stop first and it stays.
+        if (e.timeStamp - this.movedAt > 80 || (this.standing && stillness())) this.velX = this.velY = 0
         cv.style.cursor = 'grab'
-        if (!this.p?.landed && this.moved < 6) {
+        if (!this.standing && this.moved < 6) {
           if (this.sys?.visible) this.pick(e)
           else {
             const m = this.moonAt(e)
@@ -1139,7 +1262,8 @@ export class PlanetViewport {
       (e) => {
         e.preventDefault()
         this.tgt = null
-        this.camZ = Math.max(1.9, Math.min(this.zMax(), this.camZ * (1 + e.deltaY * 0.001)))
+        if (this.standing) this.zoomGround(1 - THREE.MathUtils.clamp(e.deltaY, -200, 200) * 0.001)
+        else this.camZ = Math.max(1.9, Math.min(this.zMax(), this.camZ * (1 + e.deltaY * 0.001)))
         this.invalidate()
       },
       { passive: false },
@@ -1257,10 +1381,11 @@ export class PlanetViewport {
     // Fit the globe along the shorter edge when the guide narrows the stage.
     // Preserve the visitor's zoom and orientation across resizes and focus mode.
     const aspect = Math.min(1, this.camera.aspect)
-    this.camera.fov = this.p?.landed ? 54 : this.p?.observing && aspect < 1
+    this.camera.fov = this.standing ? groundFov(this.camera.aspect) / this.lens : (this.p?.observing || this.p?.landed) && aspect < 1
       ? 2 * Math.atan(Math.tan(22.5 * D2R) / aspect) / D2R
       : 45
     this.camera.updateProjectionMatrix()
+    this.ground?.resize(this.camera.aspect, this.camera.fov)
   }
 
   private resize() {
@@ -1268,6 +1393,7 @@ export class PlanetViewport {
     const h = this.container.clientHeight || 300
     this.cssW = w
     this.cssH = h
+    this.setDensity()
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
     this.updateProjection()
@@ -1410,7 +1536,7 @@ export class PlanetViewport {
 
       this.moonRoot.add(orbit)
       this.moons.push({
-        orbit, mesh, line, r: rd, d: dist, e: ecc, P: d.P, phase: (i * 2.1) % 6.283,
+        orbit, mesh, line, r: rd, d: dist, size: d.r, a: d.a, e: ecc, P: d.P, phase: (i * 2.1) % 6.283,
         node, mark: d.mark ?? 0, world: d.world,
       })
     }
@@ -1552,13 +1678,14 @@ export class PlanetViewport {
     this.skyStar.position.set(...sky.star.dir).multiplyScalar(SKY_R)
     this.skyStar.scale.set(starAng, starAng, 1)
     this.skyStar.material.color.set(def.star.color)
-    this.skyStar.visible = true
+    // On the ground the sun is drawn with the air it shines through.
+    this.skyStar.visible = !this.standing
     // The bloom is a fixed multiple of the disc, so a small sun glows small.
     const glow = starAng * 4.5
     this.skyGlow.position.copy(this.skyStar.position)
     this.skyGlow.scale.set(glow, glow, 1)
     this.skyGlow.material.color.set(def.star.color)
-    this.skyGlow.visible = true
+    this.skyGlow.visible = !this.standing
     this.skyStarLabel = this.nameInSky(this.skyStarLabel, sky.star.name, this.skyStar.position, starAng)
     this.sunAngle = 2 * sky.star.ang
 
@@ -1579,7 +1706,7 @@ export class PlanetViewport {
       const ang = SKY_MIN_ANG * (1 + 0.7 * norm)
       s.position.set(...b.dir).multiplyScalar(SKY_R)
       s.scale.set(ang, ang, 1)
-      s.material.opacity = 0.28 + 0.72 * norm
+      s.material.opacity = (0.28 + 0.72 * norm) * (this.standing ? this.ground!.night : 1)
       // Its own colour, the one its orbit line wears in the system view. Mars
       // is ruddy from anywhere, and it is the only thing telling one point of
       // light from another once they are all the same size.
@@ -1995,7 +2122,6 @@ export class PlanetViewport {
     material.color.set(0xffffff)
     this.v2SeaRadius = artifact.seaRadius
     this.water.scale.setScalar(Math.max(0.88, artifact.seaRadius))
-    this.measureGround()
     const r = artifact.report
     if (r) this.onReport?.(r.changed + ' cells touched · ' + r.emerged + ' rose above sea level · ' + r.submerged + ' submerged')
     this.renderer.domElement.dataset.surfaceArtifact = response.canonicalKey
@@ -2565,6 +2691,12 @@ export class PlanetViewport {
     this.sunDir
       .set(Math.cos(lel) * Math.cos(laz), Math.sin(lel), Math.cos(lel) * Math.sin(laz))
       .normalize()
+    if (this.standing) {
+      // The site's own sun, turned into the frame the sky is drawn in.
+      this.ground!.setSun(P.localTime ?? 0.4)
+      const [x, y, z] = this.ground!.sunDirection
+      this.sunDir.copy(this.right).multiplyScalar(x).addScaledVector(this.zenith, y).addScaledVector(this.ahead, -z)
+    }
     this.sun.position.copy(this.sunDir).multiplyScalar(7)
     this.gasMesh.material.uniforms.uLight.value.copy(this.sunDir)
     this.moonRoot.visible = true
@@ -2590,9 +2722,8 @@ export class PlanetViewport {
     const meadowFrameKey = meadowV2 ? `${P.seed}` : ''
     const frameNewMeadow = meadowFrameKey !== '' && meadowFrameKey !== this.meadowFrameKey
     this.meadowFrameKey = meadowFrameKey
-    const elevation = this.sunDir.dot(this.zenith)
-    this.amb.intensity = P.landed ? .075 + .29 * Math.max(0, elevation) : R ? .055 : .13
-    this.sun.color.set(P.landed && P.glow > .2 && elevation < .38 ? 0xffddaf : 0xffffff)
+    this.amb.intensity = this.standing ? .012 : R ? .055 : .13
+    this.sun.color.set(0xffffff)
     this.sun.intensity = 2.65
 
     const flat = R ? 1 - R.f : 1
@@ -2603,7 +2734,7 @@ export class PlanetViewport {
     const tint = new THREE.Color(P.atmoColor ?? PALETTES[P.preset]?.atmo ?? 0x8fc7ff)
     const vacuum = R && ['europa','mercury','luna','io','ganymede','enceladus'].includes(P.preset)
     this.air.value.set(tint.r, tint.g, tint.b, vacuum ? 0 : P.glow)
-    this.bodyStyle.value = P.landed ? 0 : R && P.preset === 'europa' ? 1 : R && P.preset === 'titan' ? 2 : P.texture && (P.preset === 'temperate' || P.texture === 'history/earth.webp') ? 3 : 0
+    this.bodyStyle.value = R && P.preset === 'europa' ? 1 : R && P.preset === 'titan' ? 2 : P.texture && (P.preset === 'temperate' || P.texture === 'history/earth.webp') ? 3 : 0
     this.atmo.scale.set(atmosphereScale, flat * atmosphereScale, atmosphereScale)
 
     const systemMoons = this.systemMoonsFor(P)
@@ -2657,6 +2788,8 @@ export class PlanetViewport {
 
     this.syncCompanion(P)
     this.syncSky(P)
+    // Eyes open up after dark, and a moon is then the brightest thing there is.
+    if (this.standing && !this.companion.visible) this.sun.intensity *= 1 + 24 * this.ground!.night
 
     // A moon with a planet beside it needs room for both. Framed tight, the
     // planet sits outside the view for all but a sliver of each orbit.
@@ -2667,7 +2800,7 @@ export class PlanetViewport {
       }
     }
 
-    const visit = P.observing ? (P.historicalAge ? 'history' : P.preset + ':' + P.seed) : ''
+    const visit = P.observing || P.landed ? (P.historicalAge ? 'history' : P.preset + ':' + P.seed) : ''
     if (visit) {
       if (visit !== this.visitKey) this.moveCamera('day')
       else this.camZ = previousZoom
@@ -2687,12 +2820,14 @@ export class PlanetViewport {
     if (P.texture) this.regenPhotoDetailed(P, R)
     else if (isGas(pal)) return this.regenGas(P)
     else this.regenProcedural(P)
-    if (P.landed) {
-      this.spinG.rotation.y = this.tiltG.rotation.z = 0
-      this.clouds.visible = false
-      this.stars.visible = P.stars !== false && (!this.atmo.visible || this.sunDir.dot(this.zenith) < .08)
-      this.measureGround()
-    }
+    if (this.standing) {
+      this.tiltG.rotation.z = 0
+      this.spinG.visible = this.ringG.visible = false
+      ;(this.atmo.material as THREE.Material).visible = false
+      // Eyes used to the dark see far more than a lens pointed at a planet.
+      smat.size *= 1.25
+      smat.opacity = Math.min(1, smat.opacity * 2) * this.ground!.night
+    } else if (P.landed) void this.land(P)
   }
 
   /** A real planet shown with its photographic map. */
@@ -2742,7 +2877,7 @@ export class PlanetViewport {
     }
     const cmat = this.clouds.material as THREE.MeshLambertMaterial
     const showClouds = !!ct && (P.clouds || 0) > 0.04
-    if (!P.landed && showClouds && !this.clouds.visible) this.compileNeeded = true
+    if (showClouds && !this.clouds.visible) this.compileNeeded = true
     this.clouds.visible = showClouds
     this.clouds.scale.setScalar(1.03) // cloud deck just above the surface
     cmat.color.set(0xffffff)
@@ -2760,7 +2895,7 @@ export class PlanetViewport {
     amat.uniforms.uC.value.set(P.atmoColor ?? pal.atmo)
     amat.uniforms.uI.value = 0.25 + (P.glow ?? 0.5) * 1.1
     const showAtmo = this.air.value.w > 0.02
-    if (!P.landed && showAtmo && !this.atmo.visible) this.compileNeeded = true
+    if (showAtmo && !this.atmo.visible) this.compileNeeded = true
     this.atmo.visible = showAtmo
     this.stars.visible = P.stars !== false
   }
@@ -2842,7 +2977,7 @@ export class PlanetViewport {
       ? 0.2 + (P.glow ?? 0.5) * 0.75
       : 0.3 + (P.glow ?? 0.5) * 1.6
     const showAtmo = this.air.value.w > 0.02
-    if (!P.landed && showAtmo && !this.atmo.visible) this.compileNeeded = true
+    if (showAtmo && !this.atmo.visible) this.compileNeeded = true
     this.atmo.visible = showAtmo
     this.stars.visible = P.stars !== false
   }
@@ -2906,7 +3041,7 @@ export class PlanetViewport {
     // The ratio is what carries the truth: Jupiter fills 12° of Europa's sky
     // and Saturn 28° of Enceladus's, and keeping radius-over-distance exact
     // preserves that however far away it is drawn.
-    this.companion.rotation.x = P.landed ? Math.PI / 2 : 0
+    this.companion.rotation.x = this.standing ? Math.PI / 2 : 0
     this.companionDist = COMPANION_DIST
     this.companion.scale.setScalar(COMPANION_DIST * (parent.radius / parent.distance))
 
@@ -3129,7 +3264,7 @@ export class PlanetViewport {
       this.cloudKey = ''
     }
     const showClouds = !!ct && (P.clouds || 0) > 0.04
-    if (!P.landed && showClouds && !this.clouds.visible) this.compileNeeded = true
+    if (showClouds && !this.clouds.visible) this.compileNeeded = true
     this.clouds.visible = showClouds
     this.clouds.scale.setScalar(1.018)
     cmat.color.set(0xffffff)
@@ -3143,7 +3278,7 @@ export class PlanetViewport {
     amat.uniforms.uC.value.set(P.atmoColor ?? pal.atmo)
     amat.uniforms.uI.value = 0.25 + (P.glow ?? 0.5) * 1.1
     const showAtmo = this.air.value.w > 0.02
-    if (!P.landed && showAtmo && !this.atmo.visible) this.compileNeeded = true
+    if (showAtmo && !this.atmo.visible) this.compileNeeded = true
     this.atmo.visible = showAtmo
     this.stars.visible = P.stars !== false
   }
@@ -3259,12 +3394,12 @@ export class PlanetViewport {
       ? 0.2 + (P.glow ?? 0.5) * 0.75
       : 0.3 + (P.glow ?? 0.5) * 1.6
     const showAtmo = this.air.value.w > 0.02
-    if (!P.landed && showAtmo && !this.atmo.visible) this.compileNeeded = true
+    if (showAtmo && !this.atmo.visible) this.compileNeeded = true
     this.atmo.visible = showAtmo
     this.stars.visible = P.stars !== false
 
     const showClouds = (P.clouds || 0) > 0.04
-    if (!P.landed && showClouds && !this.clouds.visible) this.compileNeeded = true
+    if (showClouds && !this.clouds.visible) this.compileNeeded = true
     this.clouds.visible = showClouds
     const waterCloudFactor = 'emissive' in pal && pal.emissive ? 1 : 0.12 + liquidWater * 0.88
     const v2CloudOpacity = v2CloudLayerOpacity(
@@ -3497,7 +3632,6 @@ export class PlanetViewport {
       !!this.tgt ||
       Math.abs(this.velX) > 0.0001 ||
       Math.abs(this.velY) > 0.0001 ||
-      !!this.scanT0 ||
       this.cloudsPending ||
       this.compileNeeded ||
       this.pathAnim
@@ -3595,9 +3729,23 @@ export class PlanetViewport {
     if (this.slowFrames < 8 || this.pixelRatio <= 1) return
 
     this.slowFrames = 0
-    this.pixelRatio = Math.max(1, this.pixelRatio - 0.25)
-    this.renderer.setPixelRatio(this.pixelRatio)
+    this.ratioLimit = Math.max(1, this.pixelRatio - 0.25)
     this.invalidate()
+  }
+
+  /**
+   * Pixels per point: 1.5, or sharper on the ground where the screen is small.
+   *
+   * A phone held close shows every soft edge of a landscape, and at 2.5 it still
+   * has half as many pixels to fill as a tablet has at 1.5. Changing this clears
+   * the canvas, so it is only done when a frame is about to be drawn.
+   */
+  private setDensity() {
+    const sharp = this.standing ? Math.min(2.5, Math.sqrt(GROUND_PIXELS / (this.cssW * this.cssH))) : 0
+    const ratio = Math.min(window.devicePixelRatio || 1, this.ratioLimit, Math.max(1.5, sharp))
+    if (ratio === this.pixelRatio) return
+    this.pixelRatio = ratio
+    this.renderer.setPixelRatio(ratio)
   }
 
   private loop(now: number) {
@@ -3611,8 +3759,7 @@ export class PlanetViewport {
       this.dragging ||
       !!this.tgt ||
       Math.abs(this.velX) > 0.0001 ||
-      Math.abs(this.velY) > 0.0001 ||
-      !!this.scanT0
+      Math.abs(this.velY) > 0.0001
     // Passive rotation is intentionally 30fps; direct manipulation and
     // regeneration remain full-rate and responsive.
     // A slightly sub-33ms threshold avoids slipping to 20fps on 60Hz panels
@@ -3630,7 +3777,8 @@ export class PlanetViewport {
 
     if (this.warmShaders()) return
 
-    const dt = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0.016
+    const gap = this.lastT ? (now - this.lastT) / 1000 : 0.016
+    const dt = Math.min(0.1, gap)
     this.lastT = now
 
     const tScale = this.p?.timeScale ?? 1
@@ -3661,13 +3809,17 @@ export class PlanetViewport {
           this.camZ = T.z
           this.tgt = null
         }
-      } else {
-        this.velY *= 0.94
-        this.velX *= 0.94
-        if (Math.abs(this.velY) < 0.0001) this.velY = 0
-        if (Math.abs(this.velX) < 0.0001) this.velX = 0
-        this.rotY += this.velY
-        this.rotX = Math.max(-1.32, Math.min(1.32, this.rotX + this.velX))
+      } else if (this.velX || this.velY) {
+        // No frame may jump more than a quarter second's glide.
+        const y = glide(this.velY, Math.min(0.25, gap))
+        const x = glide(this.velX, Math.min(0.25, gap))
+        this.velY = Math.abs(y.speed) < 0.0001 ? 0 : y.speed
+        this.velX = Math.abs(x.speed) < 0.0001 ? 0 : x.speed
+        if (this.standing) this.turn(y.travel, x.travel)
+        else {
+          this.rotY += y.travel
+          this.rotX = Math.max(-1.32, Math.min(1.32, this.rotX + x.travel))
+        }
       }
     }
 
@@ -3688,12 +3840,13 @@ export class PlanetViewport {
     } else if (running) {
       this.spin += sdt * this.spinRate
     }
-    if (this.p?.landed) this.groundCamera()
+    this.setDensity()
+    if (this.standing) this.groundCamera()
     // Keep the modeled Rodinia fragments in frame for the older maps.
     // Longitude is unconstrained in deep time. This is a viewing orientation.
     const age = this.p?.historicalAge
     const center = age && age >= 750 && age <= 1800 ? -2.3 : 0
-    this.spinG.rotation.y = this.p?.landed ? 0 : this.spin + center
+    this.spinG.rotation.y = this.spin + center
     // A real moon keeps one face toward its planet, so the planet's place in
     // the sky follows the moon's own rotation exactly. Sharing `spin` is what
     // makes that lock true rather than approximated.
@@ -3702,7 +3855,7 @@ export class PlanetViewport {
         Math.cos(this.spin) * this.companionDist, 0, Math.sin(this.spin) * this.companionDist,
       )
     }
-    if (this.p?.landed && this.companion.visible) {
+    if (this.standing && this.companion.visible) {
       // Keep the parent fixed in the local sky of a tidally locked moon.
       this.companion.position.copy(this.camera.position)
       this.companion.position.x += this.companionDist
@@ -3718,7 +3871,7 @@ export class PlanetViewport {
         0.86 + 0.14 * Math.sin(this.t * 0.5)
     }
 
-    for (const mo of this.moons) {
+    for (const [index, mo] of this.moons.entries()) {
       const P = moonPeriodSec(mo.P)
       const ang = mo.phase + this.t * (6.2832 / P) * (mo.P < 0 ? -1 : 1)
       // At close range a path crosses just one corner of the viewport.
@@ -3739,6 +3892,7 @@ export class PlanetViewport {
       // Tidally locked: one face always inward, and whatever that face is
       // marked with stays where the moon really wears it.
       mo.mesh.rotation.y = mo.mark - face
+      if (this.standing) this.moonInSky(mo, index)
     }
 
     if (this.sys?.visible) {
@@ -3781,22 +3935,6 @@ export class PlanetViewport {
       this.pathAnim = moving
     }
 
-    if (this.scanT0) {
-      const t = (now - this.scanT0) / this.scanDur
-      if (t >= 1) {
-        this.scanT0 = 0
-        this.scanRing.visible = false
-      } else {
-        const Rr = 1.3
-        const yy = (t * 2 - 1) * Rr
-        const s2 = Math.sqrt(Math.max(0.001, Rr * Rr - yy * yy))
-        this.scanRing.position.y = yy
-        this.scanRing.scale.set(s2, s2, s2)
-        ;(this.scanRing.material as THREE.MeshBasicMaterial).opacity =
-          0.15 + 0.85 * Math.sin(t * Math.PI)
-      }
-    }
-
     this.scene.updateMatrixWorld()
     if (this.shadows) this.setEclipse(this.shadowOnTheWorld())
     // A sky moves a degree a day, so recomputing it every frame would be work
@@ -3817,6 +3955,7 @@ export class PlanetViewport {
 
     const renderStart = performance.now()
     this.renderer.render(this.scene, this.camera)
+    if (this.standing) this.ground!.render(this.renderer)
     if (this.sys?.visible) {
       const renderDuration = performance.now() - renderStart
       if (this.orbitFirstRenderPending) {

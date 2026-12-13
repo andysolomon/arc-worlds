@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   ArrowRight,
   Telescope,
-  ScanLine,
   Mountain,
   Thermometer,
   Rotate3D,
@@ -17,7 +16,6 @@ import {
 import { isGas, PALETTES } from '../engine/palettes'
 import type { PlanetParams, SystemDef } from '../engine/types'
 import type { SavedWorld } from '../lib/api'
-import type { ScanResult } from '../lib/scan'
 import { buildCatalog, type CatalogWorld } from '../lib/catalog'
 import { PRESETS, typeOf } from '../data/presets'
 import { TRAPPIST } from '../data/systems'
@@ -26,7 +24,7 @@ import { parentOf, realFor } from '../engine/planets'
 import { dayFor } from '../lib/systems'
 
 export type Destination =
-  'observe' | 'build' | 'analyze' | 'browse' | 'time' | 'land' | 'expeditions' | 'home'
+  'observe' | 'build' | 'browse' | 'time' | 'land' | 'expeditions' | 'home'
 interface Props {
   creating: boolean
   closeCreator: () => void
@@ -36,7 +34,7 @@ interface Props {
   params: PlanetParams
   worlds: SavedWorld[]
   system: SystemDef
-  scan: ScanResult | null
+  touchedDown: boolean
   visit: (w: CatalogWorld) => void
   go: (dest: Destination) => void
   orbit: (s: SystemDef) => void
@@ -62,7 +60,7 @@ export default function Home({
   params: p,
   worlds,
   system,
-  scan,
+  touchedDown,
   visit,
   go,
   orbit,
@@ -79,12 +77,12 @@ export default function Home({
   const missions = [
     {
       title: 'Pale orange dot',
-      goal: 'Find Archean Earth in Time and scan its air.',
+      goal: 'Find Archean Earth in Time and stand under its orange sky.',
       action: 'Open Time',
       start: () => go('time'),
       checks: [
         ['Archean Earth', p.preset === 'archean' && p.seed === 3042],
-        ['Methane in the scan', scan?.gases.some((g) => g.f === 'CH₄')],
+        ['Landed on the surface', p.preset === 'archean' && p.seed === 3042 && touchedDown],
       ],
     },
     {
@@ -122,12 +120,12 @@ export default function Home({
     },
     {
       title: 'Ocean under ice',
-      goal: 'Visit Europa and run the spectrometer.',
+      goal: 'Visit Europa and land on its frozen shell.',
       action: 'Visit Europa',
       start: () => visit(catalog.find((w) => w.kind === 'moon' && w.params?.preset === 'europa')!),
       checks: [
         ['Europa', p.preset === 'europa' && p.seed === 1611],
-        ['Scan complete', !!scan],
+        ['Landed on the ice', p.preset === 'europa' && p.seed === 1611 && touchedDown],
       ],
     },
   ]
@@ -226,12 +224,7 @@ export default function Home({
             <Telescope />
             Visit world
           </button>
-          {gas ? (
-            <button onClick={() => go('analyze')}>
-              <Compass />
-              Scan atmosphere
-            </button>
-          ) : (
+          {!gas && (
             <button onClick={() => go('land')}>
               <Mountain />
               Land here
@@ -280,10 +273,6 @@ export default function Home({
           <button onClick={() => go('time')}>
             <Clock3 />
             Time
-          </button>
-          <button onClick={() => go('analyze')}>
-            <ScanLine />
-            Scan
           </button>
           {worlds.slice(0, 3).map((w) => (
             <button key={w.slug} onClick={() => visit(catalog.find((c) => c.saved === w)!)}>

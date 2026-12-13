@@ -1932,3 +1932,53 @@ NOT DONE
   deploy; they last passed before the preview deploy on the same code.
 - Not exercised on production: saving a world, a shared /w/:slug link, or the
   Observe and Sculpt flows in a real browser.
+
+2026-12-13 Scanning removed, surface view rebuilt (phase 32)
+
+DONE
+- Removed the Scan and Analyze views, their datasets, chart and tests. The
+  timeline offers "Visit this moment" where it offered a scan.
+- Land now draws a separate scene in metres: terrain to a curved horizon, a sky
+  computed from each world's air, terrain and stone shadows, water, grass and
+  trees. It loads on the first landing and is kept for the next one.
+- The sun control is now local time. Sunset is straight ahead.
+
+VERIFICATION
+- Typecheck, lint, unit tests, Playwright tests, build and bundle check passed.
+- Looked at every rocky reference world and ten generated ones, several at four
+  times of day, at desktop and phone sizes. Checked Earth and Europa in WebKit.
+- Absolute performance budgets passed. See PERFORMANCE_RESULTS.md.
+
+NOT DONE
+- The optional visual suite (test:visual) fails all 7 tests, here and on b2428d8
+  alike. It clicks buttons phase 28 removed and has no committed baselines.
+- Not run on a physical phone or an integrated-graphics PC.
+
+2026-12-13 Phones, tablets and desktop (phase 33)
+
+DONE
+- Fixed a black foreground on iOS simulators, a landing view that stayed black
+  after the graphics context was lost, landing controls below the fold on a
+  phone held sideways, and a world name that broke mid-word at 1280 px.
+- Phones held sideways get two columns, so the globe no longer fills the screen
+  and swallows every scroll.
+- Dragging follows the finger and glides; pinch, wheel and keys zoom. Nights
+  lose their colour. Grass reaches the visitor's feet.
+- Glides slow by elapsed time (`src/engine/glide.ts`). They slowed per frame, so
+  a flick under software rendering kept drawing for 97 s; it now takes 4 s. CI
+  found this: the flick test timed out on a runner with no GPU.
+
+VERIFICATION
+- iPhone 17 Pro and iPad Pro 13-inch (iOS 26.5) and iPhone 16e (iOS 18.4)
+  simulators, in Safari, both ways up. Drag, pinch, presets and Fly up on the
+  iPhone 17 Pro. All three sent to the background and brought back.
+- Seventeen window sizes from 375 x 553 to 3440 x 1300 in WebKit and Chromium.
+- Typecheck, lint, unit tests, Playwright tests, build and performance budgets.
+
+NOT DONE
+- Not run on a physical iPhone or iPad, so real frame rates there are unknown.
+  Simulators draw with the Mac's GPU.
+
+DELIVERY
+- Phases 32 and 33 ship together from branch
+  t3/remove-scanning-enhance-land-fidelity, merged once its checks pass.

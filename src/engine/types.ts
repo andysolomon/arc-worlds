@@ -28,6 +28,8 @@ export interface PlanetParams {
   historicalAge?: number
   observing?: boolean
   landed?: boolean
+  /** Sun along its arc over the landing site: 0 rises, 1 sets, beyond is night. */
+  localTime?: number
   /** Which deterministic terrain generator interprets this world's seed. */
   generatorVersion: GeneratorVersion
   seed: number
@@ -97,7 +99,7 @@ export interface PlanetParams {
   starBright?: number
   exposure?: number
   /**
-   * Derived from the world-system relationship at render/scan time. Never
+   * Derived from the world-system relationship at render time. Never
    * persisted as part of the seed: moving the same world changes its climate
    * without changing its canonical geography.
    */
@@ -302,7 +304,7 @@ export interface SystemBody {
   flattening: number
   /** Sidereal rotation period in hours; negative is retrograde. */
   day: number
-  /** The world itself — what the sculptor edits and the spectrometer reads. */
+  /** The world itself — what the sculptor edits. */
   params: PlanetParams
   /** Measured bodies carry a photographic map; sculpted ones are baked. */
   texture?: string | null

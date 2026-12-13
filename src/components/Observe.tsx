@@ -15,7 +15,6 @@ import {
   Play,
   Plus,
   RotateCcw,
-  ScanLine,
   Sun,
   Sunset,
   X,
@@ -50,7 +49,7 @@ const notes: Record<string, string> = {
   Earth: 'Follow the cloud bands over the oceans, then swing around to the edge of daylight.',
   Mars: 'Look for a dark canyon cutting across rust-colored plains and ice at the poles.',
   Europa: 'Long fractures cross the ice. Land on the surface to see Jupiter above the horizon.',
-  Titan: 'Amber haze hides a frozen landscape. From the surface, look for Saturn and its rings.',
+  Titan: 'Amber haze hides a frozen landscape. On the ground, that same haze leaves a dim orange dusk over rounded pebbles of ice.',
   Jupiter: 'Bands of cloud race past one another. Visit the moons below to see this giant from the ground.',
   Saturn: 'Turn the planet to see sunlight fall through the gaps in its rings.',
 }
@@ -130,7 +129,11 @@ export default function Observe({
               ? 'Mapped'
               : 'Procedural'}
         </div>
-        <h1 aria-live="polite" data-long={name.length > 11}>
+        <h1
+          aria-live="polite"
+          data-long={name.length > 11}
+          style={{ '--letters': Math.max(1, ...name.split(/\s+/).map((word) => word.length)) } as React.CSSProperties}
+        >
           {name || 'Untitled world'}
         </h1>
         <p>
@@ -162,12 +165,8 @@ export default function Observe({
           </dl>
         )}
         <div className="visit-actions">
-          <button className="primary" onClick={() => go('analyze')}>
-            <ScanLine />
-            Scan
-          </button>
           {rocky && (
-            <button onClick={() => go('land')}>
+            <button className="primary" onClick={() => go('land')}>
               <Mountain />
               Land
             </button>

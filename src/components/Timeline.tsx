@@ -12,13 +12,13 @@ export default function Timeline({
   initialAge,
   show,
   branch,
-  scan,
+  visit,
 }: {
   initial: HistoryBody
   initialAge?: number
   show: (p: ReturnType<typeof historyAt>) => void
   branch: () => void
-  scan: () => void
+  visit: () => void
 }) {
   const [world, select] = useState(initial)
   const [index, set] = useState(() => Math.max(0, timelines[initial].indexOf(initialAge ?? -1)))
@@ -129,9 +129,9 @@ export default function Timeline({
       ) : (
         <p>Present-day surface map. Use the date selector to compare earlier views.</p>
       )}
-      {current.canScan && (
-        <button className="primary" onClick={scan}>
-          Scan this moment
+      {current.reference && (
+        <button className="primary" onClick={visit}>
+          Visit this moment
         </button>
       )}
       <button onClick={branch}>Branch from here ↗</button>

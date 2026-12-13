@@ -30,13 +30,15 @@ test('brush edits finish while the globe is held, persist and undo', async ({ pa
   await expect(globe).toHaveAttribute('data-surface-artifact', before!)
 })
 
-test('an expedition reads a scanned epoch and remembers completion', async ({ page }) => {
+test('an expedition lands on a past Earth and remembers completion', async ({ page }) => {
   await page.goto('/')
   await button(page, 'Time').click()
-  await button(page, 'Scan this moment').click()
-  await button(page, 'Run spectrometer on Archean Earth').click()
-  await button(page, 'Infrared →').click({ timeout: 12000 })
-  await expect(page.getByText('CO₂ 1.4', { exact: true })).toBeVisible()
+  await button(page, 'Visit this moment').click()
+  await button(page, 'Expeditions').click()
+  await expect(button(page, 'Claim expedition')).toBeDisabled()
+  await button(page, 'Observe').click()
+  await button(page, 'Land').click()
+  await expect(page.locator('canvas')).toHaveAttribute('data-ground', /^archean:/, { timeout: 30_000 })
   await button(page, 'Expeditions').click()
   await button(page, 'Claim expedition').click()
   await page.reload()
@@ -68,7 +70,7 @@ test('phone landing, return to orbit and branch', async ({ page }) => {
   await button(page, 'Open Europa').click()
   await button(page, 'Land').click()
   await expect(page.getByText('Jupiter · 12.0° across')).toBeVisible()
-  await page.getByLabel('Local sun direction').fill('0.2')
+  await page.getByLabel('Local time').fill('0.2')
   await button(page, 'Fly up ↑').click()
   await button(page, 'Time').click()
   await page.getByLabel('Choose a date').selectOption({ label: '1100 million years ago' })
@@ -78,7 +80,7 @@ test('phone landing, return to orbit and branch', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
 
-test('expeditions follow real surface edits, a resonance and a moon scan', async ({ page }) => {
+test('expeditions follow real surface edits, a resonance and a moon landing', async ({ page }) => {
   await page.goto('/')
   await button(page, 'Expeditions').click()
   await page.getByRole('button', { name: /First forest/ }).click()
@@ -99,9 +101,8 @@ test('expeditions follow real surface edits, a resonance and a moon scan', async
   await button(page, 'Claim expedition').click()
   await page.getByRole('button', { name: /Ocean under ice/ }).click()
   await button(page, 'Visit Europa ↗').click()
-  await button(page, 'Scan').click()
-  await button(page, 'Run spectrometer on Europa').click()
-  await expect(button(page, 'Infrared →')).toBeVisible({ timeout: 12000 })
+  await button(page, 'Land').click()
+  await expect(page.locator('canvas')).toHaveAttribute('data-ground', /^europa:/, { timeout: 30_000 })
   await button(page, 'Expeditions').click()
   await button(page, 'Claim expedition').click()
   await page.reload()
@@ -153,7 +154,7 @@ test('a paused visit supports keyboard camera moves, focus mode and Escape', asy
   await expect(page.getByRole('heading', { name: 'Mars' })).toBeVisible()
   await button(page, 'Land').click()
   await button(page, 'Night').click()
-  await expect(page.getByLabel('Local sun direction')).toHaveValue('0.71')
+  await expect(page.getByLabel('Local time')).toHaveValue('0.71')
   await page.keyboard.press('Escape')
   await expect(page.getByLabel('World guide')).toBeVisible()
 })
@@ -197,7 +198,7 @@ test('Deep time loads the local plate atlas once and labels historical uncertain
   await button(page, '250 Ma').click()
   await expect(globe).toHaveAttribute('data-epoch', '250')
   await expect(page.getByText(/Pangaea/)).toBeVisible()
-  await expect(button(page, 'Scan this moment')).toHaveCount(0)
+  await expect(button(page, 'Visit this moment')).toHaveCount(0)
   await expect(page.getByRole('link', { name: /Cao et al/ })).toHaveAttribute(
     'href',
     'https://zenodo.org/records/13628813',
@@ -214,4 +215,32 @@ test('Deep time loads the local plate atlas once and labels historical uncertain
   await expect(globe).toHaveAttribute('data-epoch', '1000')
   await button(page, 'Time').click()
   await expect(button(page, '1 Ga')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a landing site that cannot be built leaves the visitor in orbit', async ({ page }) => {
+  await page.route('**/ground.worker*', (route) => route.abort())
+  await page.goto('/')
+  await page.getByRole('tab', { name: 'Worlds' }).click()
+  await button(page, 'Open Mars').click()
+  await button(page, 'Land').click()
+  await expect(page.getByText('The surface could not be drawn in this browser.')).toBeVisible()
+  await expect(button(page, 'Land')).toBeVisible()
+  await expect(page.locator('canvas')).not.toHaveAttribute('data-ground')
+})
+
+test('standing still draws nothing, and flying up gives the globe back', async ({ page }) => {
+  const canvas = page.locator('canvas')
+  const frames = async () => Number(await canvas.getAttribute('data-frames'))
+  await page.goto('/')
+  await page.getByRole('tab', { name: 'Worlds' }).click()
+  await button(page, 'Open Moon').click()
+  await button(page, 'Land').click()
+  await expect(canvas).toHaveAttribute('data-ground', /^luna:/, { timeout: 30_000 })
+  await page.waitForTimeout(1500)
+  const still = await frames()
+  await page.waitForTimeout(1500)
+  expect(await frames()).toBe(still)
+  await button(page, 'Fly up ↑').click()
+  await expect(canvas).not.toHaveAttribute('data-ground')
+  await expect(button(page, 'Land')).toBeVisible()
 })

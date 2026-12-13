@@ -42,26 +42,25 @@ serve the repo over HTTP and open `prototype/Little Worlds.dc.html`.
 
 ## Exploring a world
 
-- **Observe** opens existing worlds. Choose Daylight, Crescent or Wide view, hide the guide for a closer look, or follow a moon or its parent. With the 3D view focused, use the arrow keys to turn, plus and minus to zoom and Home to reset. Escape closes the camera controls, restores the guide or returns from a surface visit, scan or timeline.
+- **Observe** opens existing worlds. Choose Daylight, Crescent or Wide view, hide the guide for a closer look, or follow a moon or its parent. With the 3D view focused, use the arrow keys to turn, plus and minus to zoom and Home to reset. Escape closes the camera controls, restores the guide or returns from a surface visit or timeline.
 - **Sculpt** opens the studio. Reference worlds first offer an editable copy with a new seed. Terrain detail, sky and sunlight, and rotation and satellites expand separately. When visiting another world, use Resume in the guide to return to your draft.
 - **Brushes** work on editable rocky planets. Select Raise, Carve, Flood, Freeze, Seed life or Impact, then drag on the globe or use Apply at center. Choose Rotate to turn the world. Undo removes the last stroke. A world holds 256 brush samples across all strokes.
 - **Time** compares 35 snapshots of continental positions from the [Cao et al. plate model](https://zenodo.org/records/13628813) with present-day Earth. Choose a date, step through adjacent maps or play the sequence. Dates are unevenly spaced. The 3-billion-year view illustrates an ocean-dominated scenario. Noachian Mars uses modern geography for orientation. [Sources and limits](public/history/SOURCES.md) explain what the evidence supports.
-- **Scan** draws the available visible and infrared lines. The heights illustrate absorption and emission. A brush changes the local surface while the atmospheric model uses global parameters.
-- **Land** places the camera at a fixed site on a rocky world. Drag or use the arrow buttons to look around. Pick a time of day or adjust the local sun direction, then use Fly up to return. Gas giants have no solid landing site.
+- **Land** puts you on the ground of a rocky world, at eye height. Drag or use the arrow buttons to look around, pinch or scroll to zoom, set the local time, then use Fly up to return. Gas giants have no solid landing site.
 - **Orbit** opens a system in 3D. Choose Edit orbits for the map. Drag a planet or use the distance slider, watch its year change and snap its period to a ratio with the next outer planet. Editing a reference system creates a copy. Return to 3D to see it move.
 - **Expeditions** opens four expeditions. Return there to check your results and claim a completed expedition.
 
 ## World and system controls
 
-**Sculpt** offers five rocky world types and three gas giants. Mountains, sea level and roughness shape a rocky world. Expand the controls for terrain layers, sunlight, clouds, spin, moons and rings. Use **Ancient worlds** in the atlas to visit the historical references. Creating a copy or timeline branch gives you new procedural terrain and detaches the historical scan.
+**Sculpt** offers five rocky world types and three gas giants. Mountains, sea level and roughness shape a rocky world. Expand the controls for terrain layers, sunlight, clouds, spin, moons and rings. Use **Ancient worlds** in the atlas to visit the historical references. Creating a copy or timeline branch gives you new procedural terrain.
 
 Fluids visibly move: light shimmers across open water, lava creeps and breathes its glow, gas-giant bands drift at different speeds by latitude while a storm vortex slowly turns. All of it rides the same clock as rotation, so pausing the world — or hiding the tab, or scrolling the canvas away — freezes every fluid with it, and the renderer goes back to sleep. The engine selects the surface renderer for the current body and view.
 
 Visit a moon and the planet it belongs to is there with it, wheeling slowly around as the moon goes round — from the moon's own frame those are the same motion, so the relationship shows without the world you are sculpting ever leaving the centre. Every number is measured, so each planet looms exactly as large as it truly does from that moon: Jupiter fills 12° of Europa's sky, Saturn more than half fills Enceladus's, and Earth from our own Moon is the modest disc it really is. A tidally locked moon keeps one face toward its planet here too, because both take their angle from the same clock — and the time controls speed the pair together.
 
-Seven moons are worlds in their own right, on exactly the terms Pluto is: measured, unmapped by any CC BY photograph, rendered procedurally, and scanning as themselves from hand-written measured profiles. **The Moon**, **Io**, **Europa**, **Ganymede**, **Titan**, **Enceladus** and **Triton** each carry a canonical seed — reseed one and it detaches into an ordinary world of its family. Visit a planet that has them and they orbit it exactly as before; now you can click one where it orbits, or pick it from the **Moons you can visit** row, and go stand on it.
+Seven moons are worlds in their own right, on exactly the terms Pluto is: measured, unmapped by any CC BY photograph, rendered procedurally from their measured properties. **The Moon**, **Io**, **Europa**, **Ganymede**, **Titan**, **Enceladus** and **Triton** each carry a canonical seed — reseed one and it detaches into an ordinary world of its family. Visit a planet that has them and they orbit it exactly as before; now you can click one where it orbits, or pick it from the **Moons you can visit** row, and go stand on it.
 
-**Scan** — a spectrometer readout for whatever world is currently on screen, split across Atmosphere, Surface & water, and Light. It reports composition by volume with a per-gas explanation, surface mineralogy, the state of any water, a biosignature assessment, and the specific absorption lines that would give each result away. The chemistry responds to the sliders: push sea level and cloud cover up on a Meadow world and you get a nitrogen–oxygen atmosphere flagged as out of equilibrium; drop them and the same seed reads as anoxic nitrogen–CO₂.
+The surface view is a separate scene in metres. A sunset on Earth is red and on Mars it is blue around the sun, because sunlight is followed through each world's own air rather than tinted by hand. The Moon, Mercury and Europa have black skies and hard shadows. Mars has layered mesas and wind ripples, Titan has rounded ice cobbles under haze that hides Saturn, and a planet in a moon's sky hangs at its true angular size. Measured worlds follow lander and flyby results where those exist. The exact terrain at each site is generated, and so is everything on an invented world.
 
 **Systems** — a star and the worlds that orbit it, in two views. A **Universe** section tunes the sky itself: star density and brightness, overall exposure, and a nebula wash behind everything (plain CSS behind the transparent canvas, so it costs the GPU nothing). All of it is a per-browser viewer preference — never part of a world, a system, or a shared link — and every default reproduces exactly the look the app always had.
 
@@ -80,9 +79,8 @@ Five kinds of system sit side by side, and the tab is careful about which is whi
 - **Andromeda** — an invented system around an orange dwarf, labelled as invented wherever it appears.
 - **Homage systems** — original interpretations of famous fictions, labelled invented like
   Andromeda: 40 Eridani and Tau Ceti (Erid and Adrian from *Project Hail Mary*, on real star
-  masses), and Alpha Centauri A (Polyphemus and Pandora from *Avatar*). Each scans with chemistry
-  from its fiction, opening with the word **Fiction**; reseed one and it detaches into an ordinary
-  world of its family, exactly like Pluto and the ancient reconstructions.
+  masses), and Alpha Centauri A (Polyphemus and Pandora from *Avatar*). Reseed one and it
+  detaches into an ordinary world of its family, exactly like Pluto and the ancient reconstructions.
 - **Yours** — duplicate an existing system, roll a whole one from a seed, or start empty. Any world can be given a moon (☾), or told to orbit another world instead of the star: a moon's distance is then measured in its planet's radii and its year follows from that planet's size, the same way a planet's year follows from its star. Moons of moons are refused, and removing a planet hands its moons back to the star rather than leaving them orbiting nothing. Set each world's distance, size and orbital stretch, pick a star, and save it for a permanent `/s/:slug` link.
 
 Worlds go into a system four ways, and none of them needs a trip through the sculptor first: pick
@@ -153,8 +151,9 @@ src/engine/      the renderer, with no knowledge of React
   shaders.ts     GLSL for rings, gas giants, stars and atmospheres
   materials.ts   ring/moon geometry and texture generation
   viewport.ts    PlanetViewport — owns the scene and the animation loop
-src/data/        PRESETS, SOLAR, the built-in systems, and the spectrometer datasets
-src/lib/         params and systems (defaults, validation, generation), scan, api client
+  ground/        the surface view: landing site, sky, terrain worker and shaders
+src/data/        PRESETS, SOLAR, and the built-in systems
+src/lib/         params and systems (defaults, validation, generation), api client
 src/components/  React UI, one component per tab
 api/             Vercel Functions
 db/              Drizzle schema and lazy Neon client

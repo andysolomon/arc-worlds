@@ -153,7 +153,7 @@ function body(
  * A body with measured orbital elements and an imagined world wearing them.
  * `observed` systems keep their honesty in the split: distance, period,
  * eccentricity and radius are real; the params are pure invention, exactly
- * like a sculpted world, and derive their scans rather than claiming any.
+ * like a sculpted world, and derive their look rather than claiming one.
  * Tidally locked worlds carry their orbital period as their day.
  */
 function observed(
@@ -257,7 +257,7 @@ const ALPHA_CEN_MASS = 1.08
 
 /**
  * Avatar's Pandora is a moon of the gas giant Polyphemus, and now orbits it —
- * a satellite that is nonetheless a whole world, visitable and scannable like
+ * a satellite that is nonetheless a whole world, visitable like
  * any other. Its 2.7-day year around a Jupiter-sized planet is the fiction's.
  */
 export const ALPHA_CENTAURI: SystemDef = {

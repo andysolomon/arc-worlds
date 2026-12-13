@@ -41,8 +41,8 @@ const workers = await Promise.all(workerNames.map(async (name) => {
   return { name, rawBytes: (await stat(path)).size }
 }))
 
-// Everything else is a lazily-fetched chunk (the spectrometer profiles were
-// the first). Splitting moves bytes off first load rather than removing
+// Everything else is a lazily-fetched chunk (editing panels,
+// the surface view). Splitting moves bytes off first load rather than removing
 // them, so each chunk carries its own budget — otherwise this guard would go
 // blind to exactly the code it pushed out of sight.
 const entryName = entryMatch[1].split('/').at(-1)
