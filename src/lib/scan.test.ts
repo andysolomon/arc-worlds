@@ -37,10 +37,13 @@ describe('ancient reconstructions', () => {
     for (const a of ANCIENT) {
       const scan = await computeScan(paramsFor({ ...a.params, preset: a.key }))
       expect(scan.atmoTitle, a.name).toMatch(/^Reconstructed/)
+      expect(scan.historical).toBe(true)
+      expect(scan.climate).toBeNull()
+      expect([...scan.gases,...scan.compounds].every(g=>g.pct==='')).toBe(true)
     }
   })
 
-  it('gives Archean Earth no free oxygen and a haze', async () => {
+  it('describes low oxygen and possible haze without inventing a gas concentration', async () => {
     const a = ANCIENT.find((x) => x.key === 'archean')!
     const scan = await computeScan(paramsFor({ ...a.params, preset: a.key }))
     expect(scan.gases.map((g) => g.n)).not.toContain('Oxygen')

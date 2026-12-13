@@ -1,0 +1,19 @@
+arc-redesign - Arc Worlds - Progress
+Generated: 2026-12-11 20:48:13 EST
+Scope: local redesign build. Root phase 26.
+
+[x] 1.0 - Preserve distinct worlds
+    [x] 1.1 - Keep authored palettes and custom color layers distinct.
+    [x] 1.2 - Allow requested terrain updates on a stationary globe.
+[x] 2.0 - Build the workspace
+    [x] 2.1 - Integrate responsive navigation, Home and the existing catalogs.
+    [x] 2.2 - Save local copies on API failure and flush the draft on page exit.
+[x] 3.0 - Edit surfaces and inspect the sky
+    [x] 3.1 - Add six brushes, persistence, undo and worker reports.
+    [x] 3.2 - Add a ground camera, local sunlight and a return to the globe.
+[x] 4.0 - Connect discovery tools
+    [x] 4.1 - Add history playback, branches and spectral charts.
+    [x] 4.2 - Add orbit editing, resonance snaps and four expedition checks.
+[x] 5.0 - Verify and archive
+    [x] 5.1 - Run unit, production browser, bundle and performance checks.
+    [x] 5.2 - Record results and archive the plan and tracker under docs/archive/.

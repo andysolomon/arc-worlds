@@ -29,6 +29,8 @@ Before implementing a feature, identify:
 While implementing:
 
 - Do not add unconditional `requestAnimationFrame` loops.
+- While paused, allow a requested focused terrain edit to finish and invalidate
+  the view once. Keep idle animation and background system bakes suspended.
 - Keep procedural pixel/noise loops in module workers and transfer large buffers.
 - Keep interaction paths free of shader compilation and avoid setting
   `material.needsUpdate` for value-only changes.

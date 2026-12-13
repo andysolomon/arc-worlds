@@ -101,32 +101,44 @@ export const REAL_PROFILES: Record<string, Profile> = {
  * says "reconstructed" in its first breath, because this project does not let
  * an inference sit next to a measurement unlabelled.
  */
+// The historical record constrains constituents, not a precise global
+// composition. Give each candidate the same inclusion weight for the line
+// lookup. The scan formatter omits concentrations and abundance bars.
 export const ANCIENT_PROFILES: Record<string, Profile> = {
-    archean:{atmoTitle:'Reconstructed: anoxic, and orange',pressure:'~0.8 bar (inferred)',
-      atmoSummary:'No free oxygen at all — every oxygen-hungry mineral in Archean rock is unrusted, which is how we know. Nitrogen and carbon dioxide with enough methane to cook a photochemical haze, the same chemistry as Titan’s, over a global iron-tinted ocean.',
-      gases:[['N2',89],['CO2',8],['CH4',2.5],['H2O',0.5],['CH4h',0.02]],
-      water:{state:'liquid, nearly everywhere',dot:'#3a7a8f',detail:'A near-global ocean over young basalt crust, with island arcs and the first small cratons breaking the surface. Zircon crystals 4 billion years old say liquid water was already old news by now.',sig:'Water bands at 720 and 940 nm, over a surface almost without land to break them.'},
-      surfLabel:'Reconstructed surface',pigs:['liquid','olivine','carbon'],
-      compounds:[['Basalt & komatiite','(Mg,Fe)SiO₃',52,'#5f584f','Hot young lavas — komatiite needs mantle temperatures no modern eruption reaches.'],['Banded iron formations','Fe₃O₄·SiO₂',14,'#8a4a3c','Iron dissolved in an anoxic sea, dropped in layers wherever early photosynthesis breathed on it — the rocks that will later record oxygen’s arrival.'],['Stromatolite carbonate','CaCO₃',6,'#c9bda4','Layered microbial mats in the shallows; the oldest unambiguous fossils there are.'],['Chert','SiO₂',10,'#8f8578','Silica precipitated straight from seawater, preserving cells for us to argue over.'],['Sulphides (pyrite)','FeS₂',5,'#b0a060','Stable at the surface only because there is no oxygen to attack them.']],
-      bio:{title:'Alive, but not advertising',dot:'#8fd0c9',desc:'Stromatolites and carbon-isotope ratios say life is already here, and most of the methane overhead is probably its breath. But with no free oxygen, this world would read as "ambiguous" to any telescope — a caution for judging exoplanets by O₂ alone.'},
-      colorWhy:'Methane smog, cooked by ultraviolet light, absorbs blue and hangs as an orange veil — an Archean noon glowed amber, not blue. Beneath it the sea reads grey-green with dissolved iron, and the sparse land is unweathered basalt: dark, with nothing green on it, because nothing yet lives out of water.',
-      note:'The Sun was ~20% dimmer then, and the ocean stayed liquid anyway — the faint young Sun problem, most likely solved by exactly the greenhouse gases in this reading.'},
-    proterozoic:{atmoTitle:'Reconstructed: thin oxygen, quiet eon',pressure:'~1 bar (inferred)',
-      atmoSummary:'Oxygen has arrived but not settled in: perhaps a hundredth of today’s level, enough to rust the continents red and kill the methane haze, nowhere near enough to breathe. The middle of the "Boring Billion" — a billion years in which not much else changed.',
-      gases:[['N2',97.5],['O2',1.2],['CO2',0.8],['CH4',0.01],['O3',0.00001]],
-      water:{state:'liquid oceans, continents to lap against',dot:'#3f7fb5',detail:'Real continents now, with shorelines, shallow shelf seas and the first big river systems moving sand with no roots to hold it. Ice appears at the poles in pulses.',sig:'Liquid-water red absorption offshore; bare-rock spectra inland, with no vegetation red edge anywhere.'},
-      surfLabel:'Reconstructed surface',pigs:['liquid','hematite','ice'],
-      compounds:[['Granite & gneiss','(K,Na)AlSi₃O₈',44,'#d8cfc0','Continental crust in bulk — the platforms every later landscape stands on.'],['Red beds (hematite-coated sand)','Fe₂O₃·SiO₂',18,'#b05a3c','Sandstone rusted red in open air: the first rocks that could only form under an oxygen sky.'],['Stromatolite carbonate','CaCO₃',12,'#e0d6bc','Microbial reefs at their all-time peak, before grazing animals exist to eat them.'],['Quartz sand','SiO₂',15,'#e6dcc4','Barren dunes and braided rivers; without land plants, sand goes wherever water and wind say.'],['Glacial tillite','—',3,'#b7b2a6','Scattered debris from the era’s cold snaps, prologue to the Snowball episodes ahead.']],
-      bio:{title:'Faint, but certain',dot:'#a8cf70',desc:'The oxygen itself is the biosignature — nothing but photosynthesis makes it in these amounts. Life is everywhere in the water and nowhere on land; eukaryotic cells are here, and the first algae, but from orbit the continents read as dead rock.'},
-      colorWhy:'The haze is gone, so nitrogen finally scatters a blue sky over blue seas. The land, though, is the colour of rust and bare sand from shore to summit — oxygen has painted the continents red, and nothing green will climb onto them for another half-billion years.',
-      note:'A day is about 21 hours long here; the Moon, visibly closer, is still working the tides that will slow Earth to 24.'},
-    noachian:{atmoTitle:'Reconstructed: thick enough for rain',pressure:'~1 bar (inferred)',
-      atmoSummary:'Carbon dioxide dense enough to hold heat and pressure enough to keep water liquid — the atmosphere Mars had before the solar wind stripped it, isotope by isotope. MAVEN measured the leak; this is the balance run backwards.',
-      gases:[['CO2',92],['N2',4],['H2O',2],['SO2',0.5],['Ar',1]],
-      water:{state:'a northern ocean, lakes, and rain',dot:'#4a7a9f',detail:'The northern lowlands hold a sea covering a third of the planet; Gale and Jezero craters are lakes with river deltas that Curiosity and Perseverance have since driven across dry. Valley networks say rain fell here for millions of years.',sig:'Liquid-water red absorption across the northern hemisphere, water vapour bands above, and sulphate chemistry recording the evaporation to come.'},
-      surfLabel:'Reconstructed surface',pigs:['liquid','hematite','olivine'],
-      compounds:[['Basalt (olivine-rich)','(Mg,Fe)₂SiO₄',40,'#6f6558','Volcanic plains still fresh; Tharsis is building and the crust is young.'],['Clays (phyllosilicates)','Al₂Si₂O₅(OH)₄',20,'#9a7a5f','Rock altered by long-standing neutral water — the Noachian’s signature mineral, mapped from orbit across all the oldest terrain.'],['Hematite & iron oxides','Fe₂O₃',12,'#b8502e','The rust is already here; Mars was red even when it was blue in patches.'],['Sulphates (gypsum, jarosite)','CaSO₄·2H₂O',8,'#dcc98d','Left ring by ring as lakes shrink — the drying is already legible while the water is still standing.'],['Water ice','H₂O',6,'#cfe6f2','Highland glaciers and polar caps, feeding the rivers each thaw.']],
-      bio:{title:'Unknown — and worth the trip',dot:'#e0b070','desc':'Standing water, energy and organic chemistry coexist here for millions of years; this exact window is why rovers land where they land. Nothing in the reconstruction settles whether anything lived in it — that is the open question, not a verdict.'},
-      colorWhy:'Two Marses at once. The land is the familiar hematite rust, absorbing the blue half of the spectrum; the northern third reflects like any sea, dark and blue-grey. A thick CO₂ sky scatters enough light to read pale butterscotch-blue rather than the thin violet of today.',
-      note:'Every delta, clay bed and shoreline in this reading is real, mapped geology — what is reconstructed is the sky that made them possible.'}
-  }
+  archean: {
+    atmoTitle: 'Reconstructed · An oxygen-poor atmosphere',
+    pressure: 'Uncertain',
+    atmoSummary: 'Sulfur isotopes preserved in ancient rocks indicate very little atmospheric oxygen. Nitrogen and carbon dioxide were present. Methane could have produced episodes of haze.',
+    gases: [['N2',1],['CO2',1],['CH4',1],['H2O',1]],
+    water: {state:'Liquid oceans',dot:'#3a7a8f',detail:'Marine sediments record oceans. How much land stood above sea level at this time is still debated.',sig:'Water bands show where vapor could absorb light.'},
+    surfLabel:'Examples in the rock record',pigs:['liquid','olivine'],
+    compounds:[['Basalt','Volcanic rock',1,'#5f584f','Ancient lava flows preserve evidence of volcanism.'],['Banded iron formations','Iron-rich layers',1,'#965444','Chemical sediments record changes in seawater chemistry.']],
+    bio:{title:'Evidence of microbial life',dot:'#8fd0c9',desc:'Microbial structures and carbon isotopes support early life. A methane line alone cannot identify its source.'},
+    colorWhy:'The ocean, volcanic islands and amber rim illustrate one possible scene. The frequency and density of organic haze are uncertain.',
+    note:'The illustration predates the plate model. The outlines of the islands are invented.'
+  },
+  proterozoic: {
+    atmoTitle:'Reconstructed · Oxygen present',
+    pressure:'Uncertain',
+    atmoSummary:'Oxygen had accumulated in the atmosphere. Geological evidence does not give a precise global mixing ratio at this date.',
+    gases:[['N2',1],['O2',1],['CO2',1],['H2O',1]],
+    water:{state:'Liquid oceans',dot:'#3f7fb5',detail:'Marine rocks preserve evidence of shallow seas and varying oxygen conditions in the oceans.',sig:'The simulation shows candidate bands for liquid water and vapor.'},
+    surfLabel:'Examples in the rock record',pigs:['liquid','hematite'],
+    compounds:[['Granite and gneiss','Continental rocks',1,'#d8cfc0','Remnants of ancient continental crust preserve clues to plate collisions.'],['Red beds','Iron oxides',1,'#b05a3c','Oxidized sediment records exposure to oxygen.']],
+    bio:{title:'Life in the oceans',dot:'#a8cf70',desc:'Fossils document microbial life and eukaryotes. The model cannot establish their global abundance.'},
+    colorWhy:'Ocean blue and bare rock distinguish ocean basins from reconstructed continental blocks. Color and cloud cover are illustrative.',
+    note:'The plate model places continental fragments during the assembly of Rodinia. Ancient sea levels and coastlines remain uncertain.'
+  },
+  noachian: {
+    atmoTitle:'Reconstructed · Early Mars',
+    pressure:'Uncertain',
+    atmoSummary:'Valley networks and lake deposits indicate episodes of surface water. Their duration and the atmospheric conditions that sustained them are debated.',
+    gases:[['CO2',1],['N2',1],['H2O',1]],
+    water:{state:'Rivers and lakes',dot:'#4a7a9f',detail:'Channels, deltas and clay minerals record water on early Mars. The size and persistence of a possible northern ocean remain open questions.',sig:'A water band alone does not establish a global ocean.'},
+    surfLabel:'Geological evidence',pigs:['hematite','olivine'],
+    compounds:[['Basalt','Volcanic rock',1,'#6f6558','Volcanic materials are widespread on Mars.'],['Clays','Altered minerals',1,'#9a7a5f','Some ancient minerals formed through interaction with liquid water.']],
+    bio:{title:'Life unknown',dot:'#e0b070',desc:'Potentially habitable conditions do not establish the presence of organisms.'},
+    colorWhy:'The viewer uses a present-day Mars map as a geographic reference. Surface colors and lighting do not reconstruct a particular Noachian climate.',
+    note:'This overview combines evidence from across the Noachian. Individual features need not have formed at the same time.'
+  },
+}

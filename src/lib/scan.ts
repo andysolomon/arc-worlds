@@ -55,6 +55,7 @@ export interface CompoundReading {
 }
 
 export interface LineReading {
+  emission: boolean
   nm: number
   label: string
   desc: string
@@ -67,6 +68,7 @@ export interface LineReading {
 export type { BioReading, WaterReading }
 
 export interface ScanResult {
+  historical?: boolean
   climate: {
     summary: string
     equilibrium: string
@@ -104,7 +106,7 @@ export function mkLine(a: SpectralLine): LineReading {
   const nm = a[0]
   const emit = !!a[3]
   return {
-    nm,
+    nm, emission: emit,
     label: a[1],
     desc: a[2],
     nmLabel: nm >= 1000 ? `${(nm / 1000).toFixed(2)} µm` : `${Math.round(nm * 10) / 10} nm`,
@@ -317,14 +319,14 @@ export async function computeScan(P: PlanetParams): Promise<ScanResult> {
     .filter((g) => g[1] > 0)
     .map((g) => {
       const s = SPECIES[g[0]]
-      return { f: s.f, n: s.n, eff: s.eff, pct: fmtPct(g[1]), w: barW(g[1]) }
+      return { f: s.f, n: s.n, eff: s.eff, pct: ancient ? '' : fmtPct(g[1]), w: ancient ? '0%' : barW(g[1]) }
     })
 
   const compounds: CompoundReading[] = prof.compounds.map((c) => ({
     n: c[0],
     f: c[1],
-    pct: c[2] >= 1 ? `${Math.round(c[2])}%` : 'traces',
-    w: barW(c[2]),
+    pct: ancient ? '' : c[2] >= 1 ? `${Math.round(c[2])}%` : 'traces',
+    w: ancient ? '0%' : barW(c[2]),
     bar: c[3],
     note: c[4],
   }))
@@ -339,10 +341,16 @@ export async function computeScan(P: PlanetParams): Promise<ScanResult> {
   }
   for (const g of prof.gases) if (g[1] >= 0.0005) (SPECIES[g[0]].lines ?? []).forEach(add)
   for (const k of prof.pigs) (PIG[k] ?? []).forEach(add)
+  // Additional bands already described in the species catalogue.
+  for (const [gas, pct] of prof.gases) {
+    const bands = gas === 'CO2' ? [1400,1600,2000] : gas === 'CO' ? [4600] : []
+    if (pct > 0) for (const nm of bands) add([nm, SPECIES[gas].f+' '+nm/1000, SPECIES[gas].n+' absorption', 0])
+  }
   lines.sort((a, b) => a.nm - b.nm)
 
   return {
-    climate: P.climate ? {
+    historical: !!ancient,
+    climate: !ancient && P.climate ? {
       summary: formatClimate(P.climate),
       equilibrium: `${Math.round(P.climate.equilibriumTemperatureK)} K equilibrium`,
       stellarFlux: `${P.climate.stellarFlux.toFixed(P.climate.stellarFlux < 0.1 ? 3 : 2)}× Earth sunlight`,

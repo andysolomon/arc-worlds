@@ -108,12 +108,6 @@ export function WorldsPanel(props: Props) {
 
   return (
     <>
-      <p className="empty" style={{ padding: '0 2px 4px', textAlign: 'left' }}>
-        Every world in Little Worlds. Open one to look at it, scan it, or clone it into something
-        of your own — the references stay read-only, and anything you build lands in <strong>Your
-        worlds</strong>.
-      </p>
-
       <Field label="Find a world">
         <input
           type="search"
@@ -270,6 +264,7 @@ export function WorldsPanel(props: Props) {
                   <button
                     className="go ghost"
                     type="button"
+                    hidden={w.saved.slug.startsWith('local:')}
                     onClick={() => onCopyLink(w.saved!)}
                     style={{ cursor: 'pointer' }}
                   >

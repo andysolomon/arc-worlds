@@ -1816,3 +1816,119 @@ NOT DONE
   visitor uses, the fix is to composite the cloud layer inside the body's own
   fragment shader — lit, one draw, no blending — which keeps the appearance the
   unification was for. Nothing measured so far says it is worth doing.
+
+2026-12-11 Arc Worlds redesign · phase 26 · local build
+
+DONE
+- Restored distinct terrain palettes, kept custom layers, and allowed requested
+  terrain to finish while rotation is paused.
+- Added responsive Home, draft recovery and local saves, six surface brushes,
+  stroke reports, undo, and a ground-level view with local light controls.
+- Connected Earth and Mars history to branching and Scan, added the spectrum
+  plot, introduced a draggable orbit map with resonance snaps, and wired up
+  four claimable expeditions.
+- Archived the breakdown under docs/archive/arc-redesign-IMPLEMENTATION_PLAN.md
+  and docs/archive/arc-redesign-progress.txt.
+
+VERIFIED
+- Typecheck, lint, 238 unit tests, production build, bundle sizes and Chromium
+  browser flows including all four expeditions. Inspected 1440 and 390 px layouts.
+- Absolute and same-machine relative budgets passed. See PERFORMANCE_RESULTS.md
+  for brush timings and the higher first-render readings in the GPU profiles.
+
+REMAINING LIMITS
+- Histories cover Earth and Mars. Spectral heights are illustrative. Local
+  edits recompute derived terrain on the worker and leave global air chemistry
+  unchanged. Landing supports looking around from a single site.
+- No deployment, live database verification or Paper import.
+
+2026-12-11 Illustrated world atlas · phase 27 · local redesign
+
+DONE
+- Replaced the previous token stylesheet, fonts, brand and navigation. Used
+  locally bundled Newsreader and DM Sans with a new twilight panorama and
+  a five-destination atlas. The globe stays live and responds to dragging.
+- Moved the eight starting types into the New world dialog. Updated tool
+  headings, the mobile tool bar, the controls and the expedition selector.
+- Bundled the image assets and license notices. Retained world data, local
+  saves, the existing Three.js renderer and worker behavior.
+
+VERIFICATION
+- Checked 320, 390, 920, 1024, 1366 and 1440 px layouts, including long names.
+- Added a phone test for leaving the picker, opening Europa from the atlas
+  and creating a new Frost world. Updated the existing Ember and Amber giant
+  tests to select the starting type from the dialog.
+- See PERFORMANCE_RESULTS.md for the same-machine checks against phase 26.
+- Typecheck, lint, 238 unit tests, 53 browser cases including the two updated
+  picker tests on rerun, build and bundle checks passed. The final CSS limits
+  button transitions to Home and keeps a solid sky in Systems. The last
+  Chromium run passed the absolute and relative gates without budget changes.
+
+2026-12-11 Observe and Sculpt (phase 28)
+
+DONE
+- Existing destinations open in Observe. The guide connects planets, moons,
+  camera views, scanning, time, surface visits and the 3D system view.
+- New worlds and branches open in Sculpt. Confirming a reference copy creates
+  a new procedural seed. The last studio draft survives browsing and reload.
+- Added keyboard and tap camera controls, Escape behavior, dialog focus,
+  grouped terrain and atmosphere controls, and four surface lighting presets.
+- Reworked the atmosphere and terrain shaders using the current lighting,
+  with distinct ice and haze for Europa and Titan and highlights on Earth's oceans.
+- Published the observer with each sky measurement so the test waits for the
+  selected planet while switching away from the previous body's preview.
+
+VERIFICATION
+- Typecheck, lint, the production build and bundle check passed. All 238 unit
+  tests and 55 Playwright tests passed before the historical update.
+- Checked 320, 390, 920 and 1440 px views, including a paused moon wide shot,
+  keyboard focus and refitting after resizing with the guide visible.
+- Same-machine comparisons and timing limitations are in PERFORMANCE_RESULTS.md.
+
+2026-12-11 Historical reference views (phase 29)
+
+DONE
+- Built 35 dated plate maps with pyGPlates using Cao et al. (2024). One local
+  atlas supplies all 35 views and a separately labeled Archean illustration.
+- Replaced model interpolation with explicit map steps. Added dated sources,
+  evidence, uncertainty notes and qualitative historical scans. Early Mars
+  uses the current surface map with an explanation of its limits.
+- Preserved the editable procedural branch and the canonical scan identities.
+- Added data attribution, age index and offline build instructions to
+  public/history/SOURCES.md and updated the app guide.
+
+VERIFICATION
+- Typecheck, lint, production build, size check, 238 unit tests and 56
+  Playwright tests passed. Inspected desktop and phone views at 3000, 1000,
+  250 and 66 Ma, today, and the early Mars overview.
+- The four historical browser cases also passed after the final camera
+  framing change. Both performance gates passed against the same pre-Observe
+  build. See PERFORMANCE_RESULTS.md for the slower headless first Orbit frame.
+
+2026-12-12 Vercel preview (phase 30)
+
+- Deployed the worktree directly to the linked little-worlds project.
+  Vercel inspect reported READY for preview dpl_8c2ekzEycFx8LzbJvQbcb5HBQ1eU.
+  https://little-worlds-p9rs6d7ua-andrewsolomonedus-projects.vercel.app
+- Typecheck, lint, 238 unit tests, build and bundle checks passed locally.
+  No production promotion or Git push.
+
+2026-12-12 Production deployment (phase 31)
+
+- Deployed the worktree with `vercel deploy --prod`. Vercel reported READY,
+  target production: dpl_659h3Via5jCQuriJrmDCHP2x8fZW
+  https://little-worlds-delta.vercel.app
+- Typecheck, lint and all 238 unit tests passed before the deploy. No API,
+  database schema or vercel.json changes, so no db:push was needed.
+- Smoke test on the live alias: index 200 (title "Arc Worlds"),
+  /history/earth.webp 200 (1.4 MB), /api/worlds 200 (JSON).
+- The deployed source was then committed (b1ce424) and merged into main through
+  PR #28, after its typecheck, lint, unit and end-to-end checks passed.
+
+NOT DONE
+- The Performance workflow did not run on PR #28: GitHub has it disabled for
+  inactivity (disabled_inactivity).
+- The 56 Playwright tests and the performance gates were not rerun for this
+  deploy; they last passed before the preview deploy on the same code.
+- Not exercised on production: saving a world, a shared /w/:slug link, or the
+  Observe and Sculpt flows in a real browser.

@@ -9,6 +9,7 @@
 import {
   circulationCells, circulationMoisture, EARTH_OBLIQUITY_TERM, obliquityTerm,
 } from '../climate.js'
+import { sculpt } from '../brush.js'
 import { isGas, PALETTES } from '../palettes.js'
 import type { PlanetParams, PresetKey, TerrainLayer, TerrainNoiseType } from '../types.js'
 import {
@@ -71,6 +72,8 @@ export class TerrainV2CancelledError extends Error {
 }
 
 export const TerrainBiome = {
+  FrostPatch: 10,
+  LifePatch: 11,
   DeepOcean: 0,
   Ocean: 1,
   Beach: 2,
@@ -103,6 +106,7 @@ export interface TerrainV2GeographyParams {
   /** How many circulation cells fit, and so where the dry belts fall. */
   readonly dayHours: number
   /** Fine-grained terrain noise controls from the Worlds builder. */
+  readonly strokes: PlanetParams['strokes']
   readonly terrainType: TerrainNoiseType
   readonly terrainAmplitude: number
   readonly terrainSharpness: number
@@ -126,6 +130,7 @@ export interface TerrainV2Model {
   readonly graph: CanonicalSphereGraph
   readonly params: TerrainV2GeographyParams
   readonly canonicalKey: string
+  readonly report?: ReturnType<typeof sculpt>['report']
   readonly gas: boolean
   /** Sea threshold in canonical elevation units. */
   readonly seaLevel: number
@@ -223,6 +228,11 @@ function terrainNumber(value: number | undefined, fallback: number, min: number,
 function terrainLayers(params: PlanetParams): readonly TerrainLayer[] {
   const source = params.terrainLayers ?? DEFAULT_TERRAIN_LAYERS
   let previousTransition = 0
+  // The builder's default ramp is a starting point for custom colours.
+  // Applying it to every seed hides the body's own rock, ice and ocean.
+  if (source.every((layer, i) => layer.color === DEFAULT_TERRAIN_LAYERS[i]?.color
+    && layer.blend === DEFAULT_TERRAIN_LAYERS[i]?.blend
+    && layer.transition === DEFAULT_TERRAIN_LAYERS[i]?.transition)) return []
   return DEFAULT_TERRAIN_LAYERS.map((fallback, index) => {
     const layer = source[index] ?? fallback
     // A layer ramp must remain ordered even while a user drags controls past
@@ -243,7 +253,7 @@ function terrainLayers(params: PlanetParams): readonly TerrainLayer[] {
 function snapshotGeography(params: PlanetParams): TerrainV2GeographyParams {
   const climate = params.climate
   return {
-    seed: Number.isFinite(params.seed) ? Math.floor(Math.abs(params.seed)) : 0,
+    seed: params.terrainSeed ?? (Number.isFinite(params.seed) ? Math.floor(Math.abs(params.seed)) : 0),
     preset: params.preset,
     mountains: geographyValue(params.mountains),
     water: geographyValue(params.water),
@@ -256,6 +266,7 @@ function snapshotGeography(params: PlanetParams): TerrainV2GeographyParams {
     iceLineLatitudeDeg: climate?.iceLineLatitudeDeg ?? 90 - geographyValue(params.ice) * 25,
     axialTiltDeg: climate?.axialTiltDeg ?? 23.44,
     dayHours: climate?.dayHours ?? 23.934,
+    strokes: params.strokes,
     terrainType: params.terrainType === 'ridged' || params.terrainType === 'plates'
       ? params.terrainType
       : 'fractal',
@@ -745,6 +756,7 @@ export function terrainV2CanonicalKey(params: PlanetParams, graph = CANONICAL_GR
     valueKey(snapshot.iceLineLatitudeDeg / 90),
     valueKey(snapshot.axialTiltDeg / 180),
     valueKey(Math.min(1, Math.abs(snapshot.dayHours) / 10000)),
+    ...(snapshot.strokes?.length ? [JSON.stringify(snapshot.strokes)] : []),
     snapshot.terrainType,
     valueKey(snapshot.terrainAmplitude / 2),
     valueKey(snapshot.terrainSharpness / 6),
@@ -774,6 +786,7 @@ export function createTerrainV2Model(params: PlanetParams, options: TerrainV2Com
   const now = options.now ?? defaultNow
 
   let macro: Float32Array<ArrayBufferLike> = new Float32Array(0)
+  let edit: ReturnType<typeof sculpt> | undefined
   let elevation: Float32Array<ArrayBufferLike> = new Float32Array(0)
   let ridgeDistance: Float32Array<ArrayBufferLike> = new Float32Array(0)
   let filledElevation: Float32Array<ArrayBufferLike> = new Float32Array(0)
@@ -803,6 +816,7 @@ export function createTerrainV2Model(params: PlanetParams, options: TerrainV2Com
     } else {
       const ridges = applyRidges(graph, geography, macro)
       elevation = ridges.elevation
+      if (geography.strokes?.length) edit = sculpt(graph.positions, elevation, seaLevel, geography.strokes)
       ridgeDistance = ridges.ridgeDistance
     }
   })
@@ -822,12 +836,17 @@ export function createTerrainV2Model(params: PlanetParams, options: TerrainV2Com
   })
   phase('biomes', () => {
     biome = classifyBiomes(graph, geography, elevation, seaLevel, moisture, temperature, gas)
+    const cover = edit?.cover
+    if (cover) for (let i = 0; i < cover.length; i++) {
+      if (cover[i] && elevation[i] > seaLevel) biome[i] = cover[i] === 1 ? TerrainBiome.FrostPatch : TerrainBiome.LifePatch
+    }
   })
 
   return {
     schema: V2_GENERATOR_SCHEMA,
     graph,
     params: geography,
+    report: edit?.report,
     canonicalKey: terrainV2CanonicalKey(params, graph),
     gas,
     seaLevel,
@@ -871,6 +890,7 @@ export async function compileTerrainV2Async(
   const yieldControl = options.yieldControl ?? defaultYieldControl
 
   let macro: Float32Array<ArrayBufferLike> = new Float32Array(0)
+  let edit: ReturnType<typeof sculpt> | undefined
   let elevation: Float32Array<ArrayBufferLike> = new Float32Array(0)
   let ridgeDistance: Float32Array<ArrayBufferLike> = new Float32Array(0)
   let filledElevation: Float32Array<ArrayBufferLike> = new Float32Array(0)
@@ -901,6 +921,7 @@ export async function compileTerrainV2Async(
     } else {
       const ridges = applyRidges(graph, geography, macro)
       elevation = ridges.elevation
+      if (geography.strokes?.length) edit = sculpt(graph.positions, elevation, seaLevel, geography.strokes)
       ridgeDistance = ridges.ridgeDistance
     }
   })
@@ -920,12 +941,17 @@ export async function compileTerrainV2Async(
   })
   await phase('biomes', () => {
     biome = classifyBiomes(graph, geography, elevation, seaLevel, moisture, temperature, gas)
+    const cover = edit?.cover
+    if (cover) for (let i = 0; i < cover.length; i++) {
+      if (cover[i] && elevation[i] > seaLevel) biome[i] = cover[i] === 1 ? TerrainBiome.FrostPatch : TerrainBiome.LifePatch
+    }
   })
 
   return {
     schema: V2_GENERATOR_SCHEMA,
     graph,
     params: geography,
+    report: edit?.report,
     canonicalKey: terrainV2CanonicalKey(params, graph),
     gas,
     seaLevel,

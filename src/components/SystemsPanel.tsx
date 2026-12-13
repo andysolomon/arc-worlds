@@ -193,11 +193,7 @@ export function SystemsPanel(props: Props) {
           every world. The flat chip row this replaced said nothing about
           which of these are measured and which were invented, and left the
           systems saved in this browser stranded at the bottom of the panel. */}
-      <p className="empty" style={{ padding: '0 2px 4px', textAlign: 'left' }}>
-        Every system in Little Worlds. Open one to fly it, or duplicate it to move the planets
-        around — the references stay read-only, and anything you build lands in <strong>Your
-        systems</strong>.
-      </p>
+
 
       <Field label="Find a system">
         <input
@@ -650,7 +646,7 @@ export function SystemsPanel(props: Props) {
             disabled={saving || system.bodies.length === 0}
             onClick={onSave}
           >
-            {saving ? 'Saving…' : savedSlug ? 'Saved — link copied' : 'Save & share this system'}
+            {saving ? 'Saving…' : savedSlug?.startsWith('local:') ? 'Saved on this device' : savedSlug ? 'Saved — link copied' : 'Save & share this system'}
           </button>
         </>
       )}

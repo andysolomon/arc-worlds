@@ -1,11 +1,10 @@
-# Little Worlds
+# Arc Worlds
 
-Sculpt a planet, then see who lives there.
-
-A browser-based 3D planet sculptor and star-system builder on Three.js. Generate procedural worlds from a seed and shape them with a handful of sliders, run a spectrometer over them to find out what the atmosphere is made of, visit the eight real planets — and Pluto — rendered from measured data, then arrange worlds of your own into a system and set them orbiting.
-
-The renderer runs entirely in the browser. Saving a world or a system stores its parameters in
-Postgres and gives you a permanent link, so both can be shared and browsed.
+Sculpt a planet, explore its sky from the surface, and arrange a system around a star.
+Arc Worlds runs in the browser with React, Vite and Three.js. Start on **Home**
+to reopen your latest studio draft. **New world** offers eight starting landscapes.
+The illustrated atlas links to Earth, Mars, Europa, Titan and TRAPPIST-1.
+**Browse** opens the full catalog.
 
 ## Running it
 
@@ -16,9 +15,11 @@ bun install
 bun dev
 ```
 
-Saving and sharing needs a Postgres database. Everything else — sculpting,
-scanning, the Solar System, building a system of your own — works without one;
-the affected panels simply report that they cannot reach the gallery.
+The app stores one studio draft and completed expeditions in this browser.
+Visiting other worlds preserves that draft. Save before starting another sculpt.
+When the API is unavailable, Save keeps a device-local copy of the world or
+system. Clearing site data removes local copies. The shared gallery and
+permanent links need the API and Postgres.
 
 ```sh
 vercel env pull .env.local   # DATABASE_URL, provisioned by the Neon integration
@@ -39,11 +40,22 @@ bun run db:push              # create the worlds and systems tables
 The original single-file prototype still runs, unchanged, from `prototype/` —
 serve the repo over HTTP and open `prototype/Little Worlds.dc.html`.
 
-## The four tabs
+## Exploring a world
 
-**Sculpt** — the world-builder. A seed drives procedural terrain, and eight world types set the palette: five rocky (Meadow, Dune, Frost, Ember, Candy) and three gas giants (Amber, Mist, Storm). Sliders control mountains, sea level, roughness, cloud cover, ice caps, atmospheric glow, spin direction and speed, and sun angle. Rings are fully procedural — count, inner radius, width, gap, tilt, opacity and colour — as are up to three moons. **Surprise me** rolls the whole thing at random. An **Ancient worlds** row loads deep-time reconstructions whole — Archean Earth under its orange methane haze, Proterozoic Earth with continents nothing lives on, Noachian Mars while it still had a sea. Each keeps a canonical seed: hold onto it and the spectrometer reads the reconstruction (and says that is what it is); reseed it and the world detaches into an ordinary sculptable one, the same identity rule the measured planets follow.
+- **Observe** opens existing worlds. Choose Daylight, Crescent or Wide view, hide the guide for a closer look, or follow a moon or its parent. With the 3D view focused, use the arrow keys to turn, plus and minus to zoom and Home to reset. Escape closes the camera controls, restores the guide or returns from a surface visit, scan or timeline.
+- **Sculpt** opens the studio. Reference worlds first offer an editable copy with a new seed. Terrain detail, sky and sunlight, and rotation and satellites expand separately. When visiting another world, use Resume in the guide to return to your draft.
+- **Brushes** work on editable rocky planets. Select Raise, Carve, Flood, Freeze, Seed life or Impact, then drag on the globe or use Apply at center. Choose Rotate to turn the world. Undo removes the last stroke. A world holds 256 brush samples across all strokes.
+- **Time** compares 35 snapshots of continental positions from the [Cao et al. plate model](https://zenodo.org/records/13628813) with present-day Earth. Choose a date, step through adjacent maps or play the sequence. Dates are unevenly spaced. The 3-billion-year view illustrates an ocean-dominated scenario. Noachian Mars uses modern geography for orientation. [Sources and limits](public/history/SOURCES.md) explain what the evidence supports.
+- **Scan** draws the available visible and infrared lines. The heights illustrate absorption and emission. A brush changes the local surface while the atmospheric model uses global parameters.
+- **Land** places the camera at a fixed site on a rocky world. Drag or use the arrow buttons to look around. Pick a time of day or adjust the local sun direction, then use Fly up to return. Gas giants have no solid landing site.
+- **Orbit** opens a system in 3D. Choose Edit orbits for the map. Drag a planet or use the distance slider, watch its year change and snap its period to a ratio with the next outer planet. Editing a reference system creates a copy. Return to 3D to see it move.
+- **Expeditions** opens four expeditions. Return there to check your results and claim a completed expedition.
 
-Fluids visibly move: light shimmers across open water, lava creeps and breathes its glow, gas-giant bands drift at different speeds by latitude while a storm vortex slowly turns. All of it rides the same clock as rotation, so pausing the world — or hiding the tab, or scrolling the canvas away — freezes every fluid with it, and the renderer goes back to sleep. A **Rendering** row picks the tier: **flat** is the world's baked map on a smooth sphere — exactly what the orbit view draws, and the cheap choice; **detailed** is displaced terrain with water, cloud and sky shells — what the sculptor draws. **Auto** lets each world pick: photographs and gas giants go flat (the gas shader is where the drifting bands live), sculpted rock goes detailed. It is a quality choice, never part of the world: the same `engine/surface.ts` colours both tiers, and a photographed planet forced detailed simply renders the procedural interpretation its own params already encode.
+## World and system controls
+
+**Sculpt** offers five rocky world types and three gas giants. Mountains, sea level and roughness shape a rocky world. Expand the controls for terrain layers, sunlight, clouds, spin, moons and rings. Use **Ancient worlds** in the atlas to visit the historical references. Creating a copy or timeline branch gives you new procedural terrain and detaches the historical scan.
+
+Fluids visibly move: light shimmers across open water, lava creeps and breathes its glow, gas-giant bands drift at different speeds by latitude while a storm vortex slowly turns. All of it rides the same clock as rotation, so pausing the world — or hiding the tab, or scrolling the canvas away — freezes every fluid with it, and the renderer goes back to sleep. The engine selects the surface renderer for the current body and view.
 
 Visit a moon and the planet it belongs to is there with it, wheeling slowly around as the moon goes round — from the moon's own frame those are the same motion, so the relationship shows without the world you are sculpting ever leaving the centre. Every number is measured, so each planet looms exactly as large as it truly does from that moon: Jupiter fills 12° of Europa's sky, Saturn more than half fills Enceladus's, and Earth from our own Moon is the modest disc it really is. A tidally locked moon keeps one face toward its planet here too, because both take their angle from the same clock — and the time controls speed the pair together.
 
@@ -89,9 +101,9 @@ A world knows nothing about where it is: `PlanetParams` describes a planet, and 
 only means something relative to a star — distance, eccentricity, inclination, axial tilt — lives on
 the system's body instead. That is what lets any world drop into any system unchanged.
 
-**Worlds** — the gallery of recently saved worlds. Saving gives you a permanent `/w/:slug` link
-you can send to anyone; opening one regenerates it in full 3D from its stored parameters. No
-account is needed, and nothing is stored about you — just the world.
+**Worlds** opens the catalog, including saved worlds. A shared world has a
+`/w/:slug` link and a shared system has a `/s/:slug` link. Local saves are
+available in the browser that created them.
 
 ## What's modelled
 
@@ -198,6 +210,11 @@ Two version constraints are load-bearing:
   what the prototype looked like under r152.
 
 ## Credits and licensing
+
+The atlas panorama and five destination illustrations are original generated artwork.
+These images appear on the home screen. The interactive worlds use the existing
+Three.js renderer. Newsreader and DM Sans are bundled locally through Fontsource.
+The font and Lucide icon notices ship in `public/licenses/`.
 
 Planet textures are from [Solar System Scope](https://www.solarsystemscope.com/textures), licensed **CC BY 4.0** — see `public/images2k/LICENSE.txt` for the attribution and the list of modifications. They were sourced via `qt/qt3d` at `tests/manual/planets-qml/images/solarsystemscope/`, as recorded in `prototype/github.md`.
 

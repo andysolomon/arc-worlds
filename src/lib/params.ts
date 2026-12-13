@@ -5,6 +5,7 @@
  * also exactly what gets stored and shared. Everything visual regenerates from
  * it, which is why there are no thumbnails anywhere in this project.
  */
+import { readStrokes } from '../engine/brush.js'
 import { mulberry32 } from '../engine/noise.js'
 import { PRESETS } from '../data/presets.js'
 import {
@@ -139,6 +140,10 @@ export function sanitize(input: unknown): PlanetParams {
     ? CURRENT_GENERATOR_VERSION
     : LEGACY_GENERATOR_VERSION
 
+  if (typeof raw.terrainSeed === 'number' && Number.isInteger(raw.terrainSeed)
+      && raw.terrainSeed >= 0 && raw.terrainSeed < 1_000_000) out.terrainSeed = raw.terrainSeed
+  const strokes = readStrokes(raw.strokes)
+  if (strokes.length && out.generatorVersion === 2) out.strokes = strokes
   const seed = Number(raw.seed)
   out.seed = Number.isFinite(seed) ? Math.abs(Math.floor(seed)) % 1_000_000 : DEFAULT_PARAMS.seed
 
@@ -220,5 +225,7 @@ export function surprise(seed = (Math.random() * 99999) | 0, forced?: PresetKey)
 export function serialize(p: PlanetParams): string {
   const ordered: Record<string, unknown> = {}
   for (const k of Object.keys(DEFAULT_PARAMS).sort()) ordered[k] = p[k as keyof PlanetParams]
+  if (p.terrainSeed != null) ordered.terrainSeed = p.terrainSeed
+  if (p.strokes?.length) ordered.strokes = p.strokes
   return JSON.stringify(ordered)
 }

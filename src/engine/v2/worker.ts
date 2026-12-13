@@ -393,6 +393,7 @@ async function process(job: QueuedJob) {
         detailMapWidth: artifact.detailMapWidth,
         detailMapHeight: artifact.detailMapHeight,
         seaRadius: artifact.seaRadius,
+        report: model.report,
       },
     }, [positions, colors, normals, normalMap])
     postJobTelemetry(job, startedAt, 'complete')

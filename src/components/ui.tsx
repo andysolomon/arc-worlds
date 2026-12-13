@@ -24,9 +24,9 @@ export function Slider({
   const bandEnd = Math.max(0, Math.min(1, Math.max(band?.start ?? 0, band?.end ?? 0)))
   const rangeStyle = band
     ? ({
-        '--range-track': `linear-gradient(to right, #e6d9c6 0%, #e6d9c6 ${bandStart * 100}%, #74cfa5 ${bandStart * 100}%, #74cfa5 ${bandEnd * 100}%, #e6d9c6 ${bandEnd * 100}%, #e6d9c6 100%)`,
+        '--range-track': `linear-gradient(to right, var(--line) 0%, var(--line) ${bandStart * 100}%, #74cfa5 ${bandStart * 100}%, #74cfa5 ${bandEnd * 100}%, var(--line) ${bandEnd * 100}%, var(--line) 100%)`,
       } as CSSProperties)
-    : undefined
+    : ({ "--fill": (value * 100) + "%" } as CSSProperties)
   return (
     <div>
       <div className="slider-head">
@@ -41,6 +41,7 @@ export function Slider({
         value={value}
         disabled={disabled}
         aria-label={name}
+        aria-valuetext={format ? format(value) : `${Math.round(value * 100)}%`}
         style={rangeStyle}
         onChange={(e) => onChange(Number(e.target.value))}
       />

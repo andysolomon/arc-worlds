@@ -21,6 +21,13 @@ export interface TerrainLayer {
 
 /** The complete description of a world. Everything else is derived from this. */
 export interface PlanetParams {
+  /** A deep-time branch has its own identity but inherits its source's geography. */
+  terrainSeed?: number
+  strokes?: import('./brush.js').Stroke[]
+  /** Camera only, never saved. */
+  historicalAge?: number
+  observing?: boolean
+  landed?: boolean
   /** Which deterministic terrain generator interprets this world's seed. */
   generatorVersion: GeneratorVersion
   seed: number

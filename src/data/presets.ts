@@ -62,9 +62,9 @@ export interface AncientWorld {
  * sculptable one, the same identity rule as the measured bodies.
  */
 export const ANCIENT: AncientWorld[] = [
-    {key:'archean',name:'Archean Earth',label:'Archean',dot:'#e8935a',sub:'Earth, 3 billion years ago · an ocean world under orange haze',params:{seed:3042,mountains:.3,water:.8,roughness:.45,clouds:.5,glow:.65,ice:0,rings:false,moons:1,atmoColor:null,texture:null,cloudTexture:null}},
-    {key:'proterozoic',name:'Proterozoic Earth',label:'Proterozoic',dot:'#b0805a',sub:'Earth, 1 billion years ago · continents with nothing living on them',params:{seed:1042,mountains:.5,water:.62,roughness:.5,clouds:.45,glow:.5,ice:.18,rings:false,moons:1,atmoColor:null,texture:null,cloudTexture:null}},
-    {key:'noachian',name:'Noachian Mars',label:'Noachian',dot:'#b06a40',sub:'Mars, 4 billion years ago · when it still had a sea',params:{seed:4042,mountains:.6,water:.42,roughness:.55,clouds:.35,glow:.4,ice:.12,rings:false,moons:2,atmoColor:null,texture:null,cloudTexture:null}},
+    {key:'archean',name:'Archean Earth',label:'Archean',dot:'#e8935a',sub:'Earth, 3 billion years ago · an ocean world with very little oxygen',params:{seed:3042,mountains:.3,water:.8,roughness:.45,clouds:.5,glow:.65,ice:0,rings:false,moons:1,atmoColor:null,texture:null,cloudTexture:null}},
+    {key:'proterozoic',name:'Proterozoic Earth',label:'Proterozoic',dot:'#b0805a',sub:'Earth, 1 billion years ago · Rodinia takes shape',params:{seed:1042,mountains:.5,water:.62,roughness:.5,clouds:.45,glow:.5,ice:.18,rings:false,moons:1,atmoColor:null,texture:null,cloudTexture:null}},
+    {key:'noachian',name:'Noachian Mars',label:'Noachian',dot:'#b06a40',sub:'Mars, 4 billion years ago · evidence of flowing water',params:{seed:4042,mountains:.6,water:.42,roughness:.55,clouds:.35,glow:.4,ice:.12,rings:false,moons:2,atmoColor:null,texture:null,cloudTexture:null}},
   ]
 
 /** Same shape as an ancient world: a whole preset carrying a canonical seed. */
