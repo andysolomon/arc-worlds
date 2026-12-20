@@ -117,6 +117,46 @@ const PRESET_KEYS = new Set<string>([
   'luna', 'io', 'europa', 'ganymede', 'titan', 'enceladus', 'triton',
 ])
 
+/** A world's seed is below this; saving keeps any other seed modulo it. */
+export const SEED_LIMIT = 1_000_000
+
+/**
+ * The seed the Seed field sets for what was typed: a whole number below
+ * SEED_LIMIT, so that the world drawn is the world a save reopens. A longer
+ * number stops at the largest seed rather than wrapping round.
+ */
+export function seedFromField(typed: string): number {
+  const n = Math.abs(Math.floor(Number(typed)))
+  return Number.isNaN(n) ? 0 : Math.min(SEED_LIMIT - 1, n)
+}
+
+/** The longest name a saved world keeps (api/_lib.ts cleanName). */
+export const WORLD_NAME_MAX = 60
+
+/** The name of a world's editable copy, cut so that " Clone" survives saving. */
+export function cloneName(name: string): string {
+  const suffix = ' Clone'
+  return `${name.slice(0, WORLD_NAME_MAX - suffix.length).trimEnd()}${suffix}`
+}
+
+/**
+ * Number(), for a value read from JSON. A JSON object such as
+ * {"toString": null} has no way to become a number and makes Number() throw;
+ * here it is NaN, as any other value that is not a number is.
+ */
+function asNumber(v: unknown): number {
+  try {
+    return Number(v)
+  } catch {
+    return Number.NaN
+  }
+}
+
+/** A colour, as an integer 0xRRGGBB, or null for anything else. */
+function colourOrNull(v: unknown): number | null {
+  return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 0xffffff ? (v as number) : null
+}
+
 /**
  * Clamp any real number into 0..1. Infinities clamp to the nearest bound
  * rather than falling back, so an out-of-range value behaves the same way
@@ -141,11 +181,11 @@ export function sanitize(input: unknown): PlanetParams {
     : LEGACY_GENERATOR_VERSION
 
   if (typeof raw.terrainSeed === 'number' && Number.isInteger(raw.terrainSeed)
-      && raw.terrainSeed >= 0 && raw.terrainSeed < 1_000_000) out.terrainSeed = raw.terrainSeed
+      && raw.terrainSeed >= 0 && raw.terrainSeed < SEED_LIMIT) out.terrainSeed = raw.terrainSeed
   const strokes = readStrokes(raw.strokes)
   if (strokes.length && out.generatorVersion === 2) out.strokes = strokes
-  const seed = Number(raw.seed)
-  out.seed = Number.isFinite(seed) ? Math.abs(Math.floor(seed)) % 1_000_000 : DEFAULT_PARAMS.seed
+  const seed = asNumber(raw.seed)
+  out.seed = Number.isFinite(seed) ? Math.abs(Math.floor(seed)) % SEED_LIMIT : DEFAULT_PARAMS.seed
 
   out.preset = (typeof raw.preset === 'string' && PRESET_KEYS.has(raw.preset)
     ? raw.preset
@@ -169,10 +209,10 @@ export function sanitize(input: unknown): PlanetParams {
 
   out.spinDir = raw.spinDir === -1 ? -1 : 1
   out.rings = raw.rings === true
-  out.ringN = Math.min(4, Math.max(1, Math.floor(Number(raw.ringN)) || DEFAULT_PARAMS.ringN))
-  out.moons = Math.min(3, Math.max(0, Math.floor(Number(raw.moons)) || 0))
-  out.ringColor = typeof raw.ringColor === 'number' ? raw.ringColor : null
-  out.atmoColor = typeof raw.atmoColor === 'number' ? raw.atmoColor : null
+  out.ringN = Math.min(4, Math.max(1, Math.floor(asNumber(raw.ringN)) || DEFAULT_PARAMS.ringN))
+  out.moons = Math.min(3, Math.max(0, Math.floor(asNumber(raw.moons)) || 0))
+  out.ringColor = colourOrNull(raw.ringColor)
+  out.atmoColor = colourOrNull(raw.atmoColor)
 
   // Textures are asset paths, so only ever accept our own known-good ones.
   out.texture = safeTexture(raw.texture)
@@ -181,11 +221,15 @@ export function sanitize(input: unknown): PlanetParams {
   return out
 }
 
-const TEXTURE_RE = /^images2k\/[a-z]+\.(jpg|png)$/
+/** Every texture the app ships in public/images2k. */
+export const TEXTURES: ReadonlySet<string> = new Set([
+  'images2k/earth.jpg', 'images2k/earthclouds.png', 'images2k/jupiter.jpg', 'images2k/mars.jpg', 'images2k/mercury.jpg',
+  'images2k/neptune.jpg', 'images2k/saturn.jpg', 'images2k/uranus.jpg', 'images2k/venus.jpg',
+])
 
 /** Asset paths are only ever accepted if they name one of our own textures. */
 export function safeTexture(v: unknown): string | null {
-  return typeof v === 'string' && TEXTURE_RE.test(v) ? v : null
+  return typeof v === 'string' && TEXTURES.has(v) ? v : null
 }
 
 /**

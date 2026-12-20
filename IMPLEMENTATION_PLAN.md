@@ -898,3 +898,24 @@ Walking, weather and clouds that move are not part of this.
       for it again. `V2TerrainClient.receive` now sends the request again when
       a cancellation it did not ask for arrives while the page is awake. The
       viewport did not reach this before the fix.
+
+### 36. Saved world round-trip check (2026-12-20)
+
+- [x] Check with fast-check that a world reopens as it was saved, as the
+      draft, a share link, the gallery or the copy on this device, and that
+      opening any saved payload gives a world the renderer can draw (claim
+      `world-reopens-as-saved` in the local `formal-arc-worlds` skill). The
+      properties are in `src/lib/world-save.property.test.ts` and run the real
+      client calls and `api/worlds` handlers, with the database stood in for.
+- [x] Fix the findings:
+  - [x] The Seed field took seeds of a million or more, which reopened as
+        other terrain. It now stops at 999,999 (`seedFromField`).
+  - [x] The Name field took names longer than the 60 characters the server
+        keeps, so a link or the gallery reopened them cut. It now stops at
+        60, and a clone's name is cut so that " Clone" survives.
+  - [x] `sanitize` threw on a seed, ring count or moon count that is a JSON
+        object which cannot be made a number. It now takes the default.
+  - [x] `safeTexture` accepted texture paths the app does not ship. It now
+        takes only the nine textures in `public/images2k`.
+  - [x] Ring and atmosphere colours outside 0..0xffffff are now dropped, as
+        no colour was chosen.

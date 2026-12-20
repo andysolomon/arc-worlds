@@ -1,0 +1,263 @@
+{
+  "kind": "command",
+  "promise": "A world reopens as it was saved, whether as the draft, a share link, the gallery or the copy on this device: the same terrain, sculpting, colours, rings and light, under the same name; and whatever a saved world holds, the world opened from it holds nothing the renderer cannot draw.",
+  "harm": "A person's world comes back different from the one they made or shared: other terrain, lost sculpting or settings, a cut name, or a planet the renderer draws wrongly, and they find out only when they or someone they sent it to open it.",
+  "run": [
+    "./check.mjs"
+  ],
+  "properties": [
+    "reopens_as_drawn",
+    "keeps_its_name",
+    "opens_any_saved_json",
+    "reopening_again_changes_nothing",
+    "cleaned_world_is_in_range",
+    "textures_are_the_apps_own",
+    "colours_in_range"
+  ],
+  "bounds": "No failure in 4,000 generated cases for each property, seed 7 (the suite itself runs 2,000). For the first two: a new world, a world type, a rolled system body visited, a read-only real world, a clone, a deep-time branch of Earth or Mars, or a world opened from a saved payload; then up to 20 edits from every control of the Sculpt panel, the Seed field and its reroll, the brush with up to its 256 points and Undo, the Name field and Clone; then saved and reopened as the draft, a share link, the gallery or the copy on this device. The last five each open 4,000 saved payloads of near-valid values, wrong types and JSON junk, with strokes of up to 300 points; opens_any_saved_json checks that each opens, and the other four check the ones that do.",
+  "assumptions": [
+    "Worlds are made as App.tsx and the Sculpt panel make them. The test calls the real seedFromField and cloneName, and repeats the rest of those handlers (setParam, applyPreset, SculptPanel's updateLayer and slider mappings, the Name field's maxLength, BrushTools' point budget, openCatalogWorld, cloneIntoWorlds, takeMoment, visitReference) rather than running the components, so App.tsx, SculptPanel.tsx and BrushTools.tsx are in covers, and a change to them makes the claim stale.",
+    "A brush point is a unit vector, as Viewport.surfacePoint returns it: a ray's hit on the unit sphere, normalized by Three.js.",
+    "The draft is what App.tsx writes to localStorage on pagehide and resume() reads on the next visit; the test runs that JSON round trip and sanitize, not the component.",
+    "The database keeps the params column (jsonb) as JSON, so a row comes back as the JSON that was stored. Postgres and Neon are not run: the real handlers in api/worlds run against a stand-in that holds the one row just saved.",
+    "Vercel hands a handler the request body parsed from JSON, with lowercase header names; the real client calls in src/lib/api.ts reach the handlers through a fetch that does just that.",
+    "A person types printable text into the Name field. Control characters, which cleanName strips, are not generated.",
+    "Saved payloads are generated as near-valid values, wrong types and JSON junk for each field: what an older version of the app, a hand-written link or a hostile request could have stored.",
+    "What is drawn is compared through the key the terrain worker builds and caches a world's geography under (terrainV2CanonicalKey, which rounds each value to a millionth), and the settings outside it that the renderer reads. Two worlds with the same key and settings are taken to look the same."
+  ],
+  "notCovered": [
+    "Whether a world reopens editable. App.tsx opens a world read-only when its type and seed are a real world's (isLittleWorldsOriginal), so a Meadow world given the seed 4242 in the Seed field reopens read-only as Earth.",
+    "Where a control sits after reopening. Terrain layers dragged past one another reopen in the order the renderer already drew them in, so the look is the same and the sliders move.",
+    "Render and camera settings that are not saved: deep time, landing, detail, the system view.",
+    "Worlds inside a saved system, which sanitizeSystem opens (the claim moons-attached-once).",
+    "The renderer itself: whether it draws two worlds with equal keys and settings alike.",
+    "A gallery row's other fields (dot, sub, the edit token), and the old rows the gallery may hold from before a field existed beyond what the generated payloads cover."
+  ],
+  "map": [
+    {
+      "model": "opening a saved world",
+      "code": "src/lib/params.ts",
+      "anchor": "export function sanitize(input: unknown): PlanetParams {"
+    },
+    {
+      "model": "reading saved terrain layers",
+      "code": "src/lib/params.ts",
+      "anchor": "function sanitizeLayers(input: unknown): NonNullable<PlanetParams"
+    },
+    {
+      "model": "reading a saved texture",
+      "code": "src/lib/params.ts",
+      "anchor": "export function safeTexture(v: unknown): string | null {"
+    },
+    {
+      "model": "reading saved sculpt strokes",
+      "code": "src/engine/brush.ts",
+      "anchor": "export function readStrokes(input: unknown): Stroke[] {"
+    },
+    {
+      "model": "saving to the gallery",
+      "code": "api/worlds/index.ts",
+      "anchor": "if (req.method === 'POST') {"
+    },
+    {
+      "model": "listing the gallery",
+      "code": "api/worlds/index.ts",
+      "anchor": "if (req.method === 'GET') {"
+    },
+    {
+      "model": "opening a share link",
+      "code": "api/worlds/[slug].ts",
+      "anchor": "return res.status(200).json({ world: { ...row, params: sanitize(row.params) } })"
+    },
+    {
+      "model": "the name a saved world keeps",
+      "code": "api/_lib.ts",
+      "anchor": "export function cleanName(v: unknown): string {"
+    },
+    {
+      "model": "the copy on this device",
+      "code": "src/lib/local-library.ts",
+      "anchor": "export function localItems<K extends keyof Library>(key: K): Library[K] {"
+    },
+    {
+      "model": "the properties and the generator",
+      "code": "src/lib/world-save.property.test.ts",
+      "anchor": "async function reopen(world: World, way: Way)"
+    },
+    {
+      "model": "the Seed field",
+      "code": "src/lib/params.ts",
+      "anchor": "export function seedFromField(typed: string): number {"
+    },
+    {
+      "model": "a clone's name",
+      "code": "src/lib/params.ts",
+      "anchor": "export function cloneName(name: string): string {"
+    },
+    {
+      "model": "reading a saved number",
+      "code": "src/lib/params.ts",
+      "anchor": "function asNumber(v: unknown): number {"
+    },
+    {
+      "model": "reading a saved colour",
+      "code": "src/lib/params.ts",
+      "anchor": "function colourOrNull(v: unknown): number | null {"
+    }
+  ],
+  "covers": [
+    "src/lib/api.ts",
+    "src/engine/v2/model.ts",
+    "src/App.tsx",
+    "src/components/SculptPanel.tsx",
+    "src/components/BrushTools.tsx",
+    "src/data/presets.ts",
+    "src/lib/history.ts",
+    "src/engine/types.ts",
+    "db/schema.ts",
+    "public/images2k",
+    "package.json"
+  ],
+  "breaks": [
+    {
+      "name": "reopening forgets a deep-time branch's terrain seed",
+      "in": "src/lib/params.ts",
+      "find": "&& raw.terrainSeed >= 0 && raw.terrainSeed < SEED_LIMIT) out.terrainSeed = raw.terrainSeed",
+      "replace": "&& raw.terrainSeed >= 0 && raw.terrainSeed < SEED_LIMIT) void 0",
+      "fails": "run"
+    },
+    {
+      "name": "sculpting is kept only on old-generator worlds",
+      "in": "src/lib/params.ts",
+      "find": "if (strokes.length && out.generatorVersion === 2) out.strokes = strokes",
+      "replace": "if (strokes.length && out.generatorVersion === LEGACY_GENERATOR_VERSION) out.strokes = strokes",
+      "fails": "run"
+    },
+    {
+      "name": "reopening caps sharpness below what the slider sets",
+      "in": "src/lib/params.ts",
+      "find": "DEFAULT_PARAMS.terrainSharpness!, 0.1, 6)",
+      "replace": "DEFAULT_PARAMS.terrainSharpness!, 0.1, 5)",
+      "fails": "run"
+    },
+    {
+      "name": "reopening caps the ring count at three",
+      "in": "src/lib/params.ts",
+      "find": "out.ringN = Math.min(4, Math.max(1,",
+      "replace": "out.ringN = Math.min(3, Math.max(1,",
+      "fails": "run"
+    },
+    {
+      "name": "a negative slider value is kept",
+      "in": "src/lib/params.ts",
+      "find": "Math.min(1, Math.max(0, v))",
+      "replace": "Math.min(1, v)",
+      "fails": "run"
+    },
+    {
+      "name": "terrain layers can be saved out of order",
+      "in": "src/lib/params.ts",
+      "find": ": Math.max(previousTransition, finiteIn(raw.transition, fallback.transition, 0, 1))",
+      "replace": ": finiteIn(raw.transition, fallback.transition, 0, 1)",
+      "fails": "run"
+    },
+    {
+      "name": "a brush point must be exactly on the sphere",
+      "in": "src/engine/brush.ts",
+      "find": "Math.abs(Math.hypot(...p) - 1) < 0.001",
+      "replace": "Math.hypot(...p) === 1",
+      "fails": "run"
+    },
+    {
+      "name": "reopening widens the smallest brushes",
+      "in": "src/engine/brush.ts",
+      "find": "radius: Math.max(0.05, Math.min(0.45, s.radius))",
+      "replace": "radius: Math.max(0.15, Math.min(0.45, s.radius))",
+      "fails": "run"
+    },
+    {
+      "name": "reopening keeps strokes past the point budget",
+      "in": "src/engine/brush.ts",
+      "find": "    left -= points.length\n",
+      "replace": "",
+      "fails": "run"
+    },
+    {
+      "name": "the server saves the request instead of its world",
+      "in": "api/worlds/index.ts",
+      "find": "const params = sanitize(body.params)",
+      "replace": "const params = sanitize(body)",
+      "fails": "run"
+    },
+    {
+      "name": "the gallery lists each row instead of its world",
+      "in": "api/worlds/index.ts",
+      "find": "rows.map((row) => ({ ...row, params: sanitize(row.params) }))",
+      "replace": "rows.map((row) => ({ ...row, params: sanitize(row) }))",
+      "fails": "run"
+    },
+    {
+      "name": "a share link opens the row instead of its world",
+      "in": "api/worlds/[slug].ts",
+      "find": "world: { ...row, params: sanitize(row.params) }",
+      "replace": "world: { ...row, params: sanitize(row) }",
+      "fails": "run"
+    },
+    {
+      "name": "a saved name is cut at 40 characters",
+      "in": "api/_lib.ts",
+      "find": "slice(0, WORLD_NAME_MAX)",
+      "replace": "slice(0, 40)",
+      "fails": "run"
+    },
+    {
+      "name": "the copy on this device is not listed",
+      "in": "src/lib/local-library.ts",
+      "find": "x.slug.startsWith('local:')",
+      "replace": "x.slug.startsWith('local-')",
+      "fails": "run"
+    },
+    {
+      "name": "the Seed field takes seeds past the largest",
+      "in": "src/lib/params.ts",
+      "find": "Math.min(SEED_LIMIT - 1, n)",
+      "replace": "n",
+      "fails": "run"
+    },
+    {
+      "name": "a clone's name runs past what saving keeps",
+      "in": "src/lib/params.ts",
+      "find": "${name.slice(0, WORLD_NAME_MAX - suffix.length).trimEnd()}${suffix}",
+      "replace": "${name}${suffix}",
+      "fails": "run"
+    },
+    {
+      "name": "a saved number that is a JSON object throws",
+      "in": "src/lib/params.ts",
+      "find": "  try {\n    return Number(v)\n  } catch {\n    return Number.NaN\n  }\n",
+      "replace": "  return Number(v)\n",
+      "fails": "run"
+    },
+    {
+      "name": "any images2k path passes for a texture",
+      "in": "src/lib/params.ts",
+      "find": "typeof v === 'string' && TEXTURES.has(v) ? v : null",
+      "replace": "typeof v === 'string' && /^images2k\\/[a-z]+\\.(jpg|png)$/.test(v) ? v : null",
+      "fails": "run"
+    },
+    {
+      "name": "a shipped texture is left off the list",
+      "in": "src/lib/params.ts",
+      "find": " 'images2k/venus.jpg',\n",
+      "replace": "\n",
+      "fails": "run"
+    },
+    {
+      "name": "any number passes for a colour",
+      "in": "src/lib/params.ts",
+      "find": "return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 0xffffff ? (v as number) : null",
+      "replace": "return typeof v === 'number' ? v : null",
+      "fails": "run"
+    }
+  ]
+}

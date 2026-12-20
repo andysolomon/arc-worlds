@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
+import { WORLD_NAME_MAX } from '../src/lib/params.js'
 
 /** URL-safe slug alphabet: no vowels, so no accidental words. */
 const ALPHABET = '23456789bcdfghjkmnpqrstvwxyz'
@@ -28,7 +29,7 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g
 export function cleanName(v: unknown): string {
   const s = typeof v === 'string' ? v : ''
   const stripped = s.replace(CONTROL_CHARS, '').trim()
-  return (stripped || 'Untitled world').slice(0, 60)
+  return (stripped || 'Untitled world').slice(0, WORLD_NAME_MAX)
 }
 
 /** The header carrying a browser's self-issued identity; see src/lib/owner.ts. */
