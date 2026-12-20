@@ -174,7 +174,12 @@ export class V2TerrainClient {
       return
     }
     if (response.type === 'cancelled') {
-      if (activeId === response.id) this.active.delete(response.slot)
+      if (activeId !== response.id) return
+      // The client clears `active` before every cancel it sends, so a match is
+      // the worker's own: a focused request pre-empted this job. Ask again so
+      // the slot still ends up drawn once the focused work is done.
+      this.active.delete(response.slot)
+      this.dispatch(response.slot)
       return
     }
     if (response.type === 'error') {

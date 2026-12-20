@@ -885,3 +885,16 @@ Walking, weather and clouds that move are not part of this.
 - [x] Stop a rename in the Systems panel from making a twin: `renameBody`
       takes a free name and carries a planet's moons to it, and the name field
       commits when it is left or Enter is pressed.
+
+### 35. Terrain worker liveness check (2026-12-20)
+
+- [x] Check with TLA+ that every view asking the v2 terrain worker for a world
+      ends up drawn with its latest request, and never with one it replaced
+      (claim `terrain-latest-drawn` in the local `formal-arc-worlds` skill). A
+      bridge runs the real `V2TerrainClient` and worker module on every step
+      of the model.
+- [x] Fix the finding: a focused request that arrives while a preview is being
+      made cancels the preview inside the worker, and the client never asked
+      for it again. `V2TerrainClient.receive` now sends the request again when
+      a cancellation it did not ask for arrives while the page is awake. The
+      viewport did not reach this before the fix.

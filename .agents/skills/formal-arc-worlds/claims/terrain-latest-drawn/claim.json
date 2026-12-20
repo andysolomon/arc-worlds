@@ -1,0 +1,196 @@
+{
+  "kind": "tla",
+  "promise": "While the page is awake, every view that asked the terrain worker for a world ends up showing the terrain of its latest request, and never shows terrain from a request it replaced.",
+  "harm": "A planet in orbit keeps its flat placeholder colour for good, or a world shows the terrain from before the last change.",
+  "spec": "Terrain.tla",
+  "constants": [
+    "Slots = {\"preview\", \"focused\"}",
+    "Focused = {\"focused\"}",
+    "MaxRequests <- PreviewTwice",
+    "MaxCancels = 1",
+    "MaxToggles = 2",
+    "MaxCrashes = 1"
+  ],
+  "invariants": [
+    "NeverStale"
+  ],
+  "temporal": [
+    "LatestDrawn"
+  ],
+  "reaches": [
+    "made[\"preview\"] = 1 /\\ cancels = 0 /\\ toggles = 0 /\\ \\E i \\in DOMAIN toC : toC[i].t = \"cancelled\" /\\ toC[i].s = \"preview\"",
+    "made[\"preview\"] = 2 /\\ wActive.s = \"preview\" /\\ wActive.v = 1",
+    "toggles = 2 /\\ ~cSusp /\\ drawn[\"preview\"] = 2 /\\ drawn[\"focused\"] = 1",
+    "crashes = 1 /\\ ~errPending /\\ \\E s \\in Slots : wanted[s] /\\ ~crashedSince[s] /\\ drawn[s] = made[s]"
+  ],
+  "bounds": "Two views, an orbit preview and a focused world. The preview is asked for twice and the focused world once; one pause and one wake; and either one view taken down or one worker crash, not both. Every order of their steps, and every order of the messages between the page and the worker.",
+  "assumptions": [
+    "Messages between the page and a worker arrive in the order they were posted, and each is handled whole before the next, as postMessage does.",
+    "The worker's terrain generation ends every job: compileTerrainV2Async yields at its phase boundaries and checks for cancellation there, and the artifact builders return. The bridge stands in for both with one yield and one check, so the real generation is not run.",
+    "Generation never throws. A worker 'error' reply, which the client reports and does not retry, is not in the model.",
+    "A worker that stops loses what was posted to it, what it had already posted still arrives, and its error event comes once.",
+    "The viewport asks for previews with priority 'preview' and for single:gas, single:detailed and companion with 'focused' (src/engine/viewport.ts). One slot of each kind stands for all of them: priority is the only thing the worker reads from a slot.",
+    "Fairness: every message is delivered, the worker runs each job to an end, and the error event arrives. Nothing is assumed of a person: requests, cancels, pauses and wakes may stop at any point.",
+    "Several cancelled notices the worker posts in one go are compared as a set: the client handles each by its id, so their order does not matter.",
+    "The worker keeps every cancelled id it is sent. The model keeps only the one that is running, since an id that is neither queued nor running is never looked at again."
+  ],
+  "notCovered": [
+    "After the worker stops, or answers with an error, the client asks for nothing again: a view keeps its last picture until its next request. That is the design (the comment in ensureV2Terrain), and the promise excludes it.",
+    "The worker's own pause guards: marking the running job cancelled in setSuspended, and the suspended checks in enqueue and cancelledJob. The client cancels every job it has running before it pauses the worker, and sends no work while paused, so with this client none of them decides anything: removing the mark in setSuspended changes nothing the bridge or the page can see. They matter only to a caller that pauses the worker without cancelling first.",
+    "A pump that stops after one job: its finally block starts it again whenever work is queued, so that mistake changes nothing anyone can see, and is not among the breaks.",
+    "dispose(), phase messages and telemetry.",
+    "More than one preview or focused view at once, more requests than the bounds, and a run with both a view taken down and a crash.",
+    "The worker's queue and cancelled set are internal to its module. The bridge compares them only through what the worker posts and whether it has a job running.",
+    "The real terrain generation and artifact builders (src/engine/v2/model.ts, src/engine/v2/artifacts.ts), which the bridge replaces."
+  ],
+  "map": [
+    {
+      "model": "Request",
+      "code": "src/engine/v2/client.ts",
+      "anchor": "request(slot: string, input: V2RenderInput): number {"
+    },
+    {
+      "model": "Cancel",
+      "code": "src/engine/v2/client.ts",
+      "anchor": "cancel(slot: string) {"
+    },
+    {
+      "model": "Suspend",
+      "code": "src/engine/v2/client.ts",
+      "anchor": "setSuspended(suspended: boolean) {"
+    },
+    {
+      "model": "Resume",
+      "code": "src/engine/v2/client.ts",
+      "anchor": "if (!this.completed.has(slot) && !this.active.has(slot)) this.dispatch(slot)"
+    },
+    {
+      "model": "ReceiveArtifact",
+      "code": "src/engine/v2/client.ts",
+      "anchor": "if (this.suspended || activeId !== response.id) return"
+    },
+    {
+      "model": "ReceiveCancelled",
+      "code": "src/engine/v2/client.ts",
+      "anchor": "if (response.type === 'cancelled') {"
+    },
+    {
+      "model": "ClientOnError",
+      "code": "src/engine/v2/client.ts",
+      "anchor": "worker.onerror = () => {"
+    },
+    {
+      "model": "WorkerRender",
+      "code": "src/engine/v2/worker.ts",
+      "anchor": "function enqueue(request: V2RenderRequest) {"
+    },
+    {
+      "model": "WorkerCancel",
+      "code": "src/engine/v2/worker.ts",
+      "anchor": "function cancel(ids: readonly number[]) {"
+    },
+    {
+      "model": "WorkerSuspend",
+      "code": "src/engine/v2/worker.ts",
+      "anchor": "function setSuspended(next: boolean) {"
+    },
+    {
+      "model": "JobEnds",
+      "code": "src/engine/v2/worker.ts",
+      "anchor": "async function process(job: QueuedJob) {"
+    },
+    {
+      "model": "PumpNext",
+      "code": "src/engine/v2/worker.ts",
+      "anchor": "async function pump() {"
+    },
+    {
+      "model": "Crash",
+      "outside": "the worker throws or the browser stops it"
+    }
+  ],
+  "covers": [
+    "src/engine/v2/protocol.ts",
+    "src/engine/viewport.ts"
+  ],
+  "breaks": [
+    {
+      "name": "an artifact for an older request is drawn",
+      "in": "spec",
+      "find": "IF ~cSusp /\\ cActive[m.s] = m.id",
+      "replace": "IF ~cSusp /\\ cActive[m.s] # 0",
+      "fails": "NeverStale"
+    },
+    {
+      "name": "the client draws an artifact for a replaced request",
+      "in": "src/engine/v2/client.ts",
+      "find": "if (this.suspended || activeId !== response.id) return",
+      "replace": "if (this.suspended) return",
+      "fails": "bridge"
+    },
+    {
+      "name": "waking does not ask again for interrupted work",
+      "in": "src/engine/v2/client.ts",
+      "find": "if (!this.completed.has(slot) && !this.active.has(slot)) this.dispatch(slot)",
+      "replace": "if (!this.completed.has(slot) && !this.active.has(slot)) void slot",
+      "fails": "bridge"
+    },
+    {
+      "name": "a new request leaves the old job running",
+      "in": "src/engine/v2/client.ts",
+      "find": "    this.cancelActive(slot)\n    // The worker must never observe",
+      "replace": "    // The worker must never observe",
+      "fails": "bridge"
+    },
+    {
+      "name": "the client keeps a worker that stopped",
+      "in": "src/engine/v2/client.ts",
+      "find": "      if (this.worker !== worker) return\n      this.worker = null\n",
+      "replace": "      if (this.worker !== worker) return\n",
+      "fails": "bridge"
+    },
+    {
+      "name": "the worker runs jobs in arrival order, focused or not",
+      "in": "src/engine/v2/worker.ts",
+      "find": "return job.request.priority === 'focused' ? 0 : 1",
+      "replace": "return 0",
+      "fails": "bridge"
+    },
+    {
+      "name": "a cancel leaves queued jobs to run",
+      "in": "src/engine/v2/worker.ts",
+      "find": "    queue.splice(index, 1)\n",
+      "replace": "",
+      "fails": "bridge"
+    },
+    {
+      "name": "a request that reaches an idle worker waits for ever",
+      "in": "src/engine/v2/worker.ts",
+      "find": "  queue.push(job)\n  void pump()\n",
+      "replace": "  queue.push(job)\n",
+      "fails": "bridge"
+    },
+    {
+      "name": "a focused request no longer stops a running preview",
+      "in": "src/engine/v2/worker.ts",
+      "find": "  if (active && priority(job) < priority(active)) cancelled.add(active.request.id)\n",
+      "replace": "",
+      "fails": "bridge"
+    },
+    {
+      "name": "the client forgets a preview the worker dropped",
+      "in": "spec",
+      "find": "        THEN /\\ nextId' = nextId + 1\n             /\\ cActive' = [cActive EXCEPT ![m.s] = nextId + 1]\n             /\\ toW' = Send(toW, <<[t |-> \"render\", id |-> nextId + 1, s |-> m.s, v |-> made[m.s]]>>)\n",
+      "replace": "        THEN /\\ cActive' = [cActive EXCEPT ![m.s] = 0]\n             /\\ UNCHANGED <<nextId, toW>>\n",
+      "fails": "LatestDrawn"
+    },
+    {
+      "name": "the client does not ask again for a dropped job",
+      "in": "src/engine/v2/client.ts",
+      "find": "      this.active.delete(response.slot)\n      this.dispatch(response.slot)\n",
+      "replace": "      this.active.delete(response.slot)\n",
+      "fails": "bridge"
+    }
+  ],
+  "bridge": "bridge.mjs"
+}

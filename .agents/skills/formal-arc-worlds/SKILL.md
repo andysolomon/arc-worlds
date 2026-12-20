@@ -1,6 +1,6 @@
 ---
 name: formal-arc-worlds
-description: Checks Arc Worlds' formal claims against the real code. Today one claim, with property tests on the real system-editing functions, that every edit changes only the body it names and leaves each moon with one planet that is really there. Use after a change to src/lib/systems.ts, src/lib/orbit-edit.ts, the Systems panel's name field, the catalogue systems or sanitize, when a claim is stale, or before promising that editing or saving a system cannot add, lose or re-home a moon.
+description: Checks Arc Worlds' formal claims against the real code. With property tests, that every system edit changes only the body it names and leaves each moon with one planet that is really there. With TLA+, that every view asking the v2 terrain worker for a world ends up drawn with its latest request, and never with one it replaced. Use after a change to src/lib/systems.ts, src/lib/orbit-edit.ts, the Systems panel's name field, the catalogue systems, sanitize, src/engine/v2/client.ts, src/engine/v2/worker.ts or the viewport's terrain requests, when a claim is stale, or before promising either.
 ---
 
 # Formal claims of Arc Worlds
@@ -10,18 +10,28 @@ Run from the repository root.
 ```bash
 bun install
 F=.agents/skills/formal-arc-worlds/scripts/formal.mjs
-node $F verify           # everything: checks the claim, runs it, runs every break. Under a minute
+node $F setup tla        # TLC and Java, pinned, in ~/.cache/arc-formal. Once per machine
+node $F verify           # everything: checks each claim, runs it, runs every break. About ten minutes
 ```
 
-No tools to set up: the only claim is property tests, run by the project's own Vitest and fast-check.
+`moons-attached-once` needs no tools beyond the project's own Vitest and fast-check. `terrain-latest-drawn` needs TLC from `setup tla`, and Node 24 or later, which runs the TypeScript of the client and worker directly.
 
 | Claim | Promise | Checked with |
 |---|---|---|
+| `terrain-latest-drawn` | While the page is awake, every view that asked the terrain worker for a world ends up showing the terrain of its latest request, and never shows terrain from a request it replaced. | TLA+: every order of steps for an orbit preview asked for twice and a focused world once, a pause and a wake, and a view taken down or the worker crashing, compared on every step with the real `V2TerrainClient` and worker |
 | `moons-attached-once` | Every edit to a system adds, removes or changes only the body it names, and leaves each moon orbiting one planet that is really there. | fast-check on the real `addWorld`, `addRolledWorld`, `addMoon`, `setParent`, `removeBodyAt`, `duplicateBody`, `renameBody`, `moveOrbit` and `sanitizeSystem`: 4,000 generated systems for each of four properties, seed 7, each up to 20 edits |
 
 The properties live in the suite, in `src/lib/system-edits.property.test.ts`, so `bun run test` runs them too, at 2,000 systems to keep the suite quick. The claim's `check.mjs` runs that file at 4,000, with `FORMAL_REPORT` set, and turns the result into what `formal.mjs` reads. The rarest break needs about 500.
 
-`node $F show` prints what the claim assumes and leaves out. Read that before you repeat the promise to anyone.
+`node $F show` prints what each claim assumes and leaves out. Read that before you repeat a promise to anyone.
+
+## The terrain worker
+
+`Terrain.tla` models `V2TerrainClient` on the page, the worker module, and the messages between them. The bridge runs the real `client.ts` and `worker.ts` along walks that take every step TLC found, one fresh worker module for each worker started, and compares after each step. It replaces only the terrain generation and artifact builders, with a stand-in that yields once and checks for cancellation as the real compiler does at a phase boundary; the worker's own yields go through a channel the walk controls.
+
+`LatestDrawn` was broken until the client asked again for a job the worker dropped. A focused request that arrives while a preview is being made cancels the preview inside the worker. The client used to clear the preview's slot on that cancellation and ask for nothing more, so the preview was never drawn. Now `receive` sends the request again, and a break in the model and one in the code show that the promise depends on it. The client clears `active` before every cancel it sends, so a cancellation that matches `active` is always the worker's own. `node $F chart terrain-latest-drawn` draws one preview's life.
+
+The bounds are set by what the bridge can replay: about 72,000 states. More requests or both a cancel and a crash in one run make the state graph too large for the tool to hand to the bridge.
 
 ## Names
 
@@ -34,16 +44,20 @@ Systems saved before that fix can hold two bodies of one name, with the moons of
 ```bash
 node $F check                       # needs no tools: which claims the change made stale
 node $F verify moons-attached-once
+node $F verify terrain-latest-drawn # about two minutes, then a minute or so for each break
 FC_SEED=3 FC_RUNS=10000 bun run test src/lib/system-edits.property.test.ts   # another seed, more runs
 ```
 
 - A property that fails: the output has the edits, in a person's words, that break it, shrunk by fast-check. Replay them on the code before you blame the code: the generator or the check may be wrong. Don't weaken the property.
 - `STALE`: read the diff it names. Update the generator, `claim.json` or the breaks if they no longer describe the code, run `verify`, then `node $F sync moons-attached-once`. Sync only what you confirmed.
+- A bridge that fails: the code no longer does what was checked. The output has the step, the state before it, what the code did and what the model says.
 - A new edit function, or a new caller that writes `system.bodies` itself, is not covered until the generator makes it: add it to `apply` in the test file and to `map` in `claim.json`.
 
 A break's `find` text must be in the code once. When the code around it changes, write the break again so that it makes the same mistake.
 
 ## Limits
+
+`terrain-latest-drawn` leaves out worker error replies, `dispose`, phase and telemetry messages, the real terrain generation, and more than one view of each kind.
 
 The run starts from the real catalogue and from generated systems, never from hand-written JSON. A rename is checked as `renameBody`; the panel's `NameInput`, which calls it when the field is left, is not run here (one e2e test drives it). Changing the star is not covered. Sizes, tilts and years are outside the promise.
 
