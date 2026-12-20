@@ -4,7 +4,7 @@ import { climateForBody, formatClimate, stellarLuminosity } from '../engine/clim
 import { periodFor, satRadii, starRadius, starSize } from '../engine/scale'
 import {
   A_MAX, A_MIN, A_SAT_MAX, A_SAT_MIN, MASS_MAX, MASS_MIN, MAX_BODIES, STAR_KINDS,
-  duplicateSystem, emptySystem, isGasBody, removeBodyAt, retime, rollSystem,
+  duplicateSystem, emptySystem, isGasBody, removeBodyAt, renameBody, retime, rollSystem,
   satPeriodFor, setParent,
 } from '../lib/systems'
 import {
@@ -527,11 +527,10 @@ export function SystemsPanel(props: Props) {
               <div className="row">
                 <div style={{ flex: 1 }}>
                   <Field label={`World ${i + 1}`}>
-                    <input
-                      type="text"
+                    <NameInput
                       value={b.name}
-                      aria-label={`Name of world ${i + 1}`}
-                      onChange={(e) => setBody(i, { name: e.target.value })}
+                      label={`Name of world ${i + 1}`}
+                      onCommit={(name) => onSystem(renameBody(system, i, name))}
                     />
                   </Field>
                 </div>
@@ -652,5 +651,40 @@ export function SystemsPanel(props: Props) {
       )}
 
     </>
+  )
+}
+
+/**
+ * A body's name, kept when the field is left or Enter is pressed rather than
+ * on every key. Moons find their planet by name, and a name typed on the way
+ * to another (Earth, on the way to Earth II) must not make a twin even for a
+ * moment. `renameBody` may keep a different name than the one typed, and the
+ * field then shows that one.
+ */
+function NameInput({ value, label, onCommit }: {
+  value: string
+  label: string
+  onCommit: (name: string) => void
+}) {
+  const [draft, setDraft] = useState(value)
+  const [shown, setShown] = useState(value)
+  if (value !== shown) {
+    setShown(value)
+    setDraft(value)
+  }
+  return (
+    <input
+      type="text"
+      value={draft}
+      aria-label={label}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        onCommit(draft)
+        setDraft(value)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+      }}
+    />
   )
 }

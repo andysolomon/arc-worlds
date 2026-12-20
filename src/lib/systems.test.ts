@@ -9,7 +9,7 @@ import { CURRENT_GENERATOR_VERSION, LEGACY_GENERATOR_VERSION } from '../engine/t
 import {
   A_MAX, A_MIN, MASS_MAX, MASS_MIN, MAX_BODIES, STAR_KINDS,
   addMoon, addRolledWorld, addWorld, bodyFromWorld, dayFor, duplicateBody,
-  duplicateSystem, emptySystem, hasRoom, moonHosts, nextDistance, removeBodyAt, retime,
+  duplicateSystem, emptySystem, hasRoom, moonHosts, nextDistance, removeBodyAt, renameBody, retime,
   rollSystem, sanitizeSystem, satPeriodFor, setParent, sortByDistance,
   worldInSystem,
 } from './systems'
@@ -418,6 +418,90 @@ describe('adding a world', () => {
 
   it('never leaves a world nameless', () => {
     expect(addWorld(emptySystem(1), '   ', DEFAULT_PARAMS).bodies[0].name).toBe('Untitled world')
+  })
+
+  it('gives a world whose name is taken the next name in its line', () => {
+    // Bodies find their planet by name, so two of one name would share each
+    // other's moons: adding an Earth to the Solar System used to add a Moon too.
+    const out = addWorld(MILKY_WAY, 'Earth', DEFAULT_PARAMS)
+    expect(out.bodies).toHaveLength(MILKY_WAY.bodies.length + 1)
+    expect(out.bodies.filter((b) => b.name === 'Moon')).toHaveLength(1)
+    expect(out.bodies.filter((b) => b.name === 'Earth II')).toHaveLength(1)
+    expect(out.bodies.find((b) => b.name === 'Moon')?.orbits).toBe('Earth')
+
+    let s = addWorld(emptySystem(1), 'Peachmoss', DEFAULT_PARAMS)
+    s = addWorld(s, 'Peachmoss', DEFAULT_PARAMS)
+    expect(s.bodies.map((b) => b.name).sort()).toEqual(['Peachmoss', 'Peachmoss II'])
+    expect(addMoon(s, 0, undefined, 7).bodies).toHaveLength(3)
+  })
+
+  it('names a new moon apart from every body already in the system', () => {
+    // A world rolled from the same seed as the moon carries the same name.
+    const s = addRolledWorld(emptySystem(1), 'temperate', 7)
+    const moon = addMoon(s, 0, 'temperate', 7)
+    expect(new Set(moon.bodies.map((b) => b.name)).size).toBe(2)
+  })
+
+  it('keeps every name distinct, and short enough to save, in a full system', () => {
+    let s = emptySystem(1)
+    const long = 'A'.repeat(40)
+    while (hasRoom(s)) s = addWorld(s, long, DEFAULT_PARAMS)
+    const names = s.bodies.map((b) => b.name)
+    expect(new Set(names).size).toBe(MAX_BODIES)
+    for (const n of names) expect(n.length, n).toBeLessThanOrEqual(40)
+    // Saving cuts names at 40 characters, so they must survive a round trip.
+    expect(sanitizeSystem(JSON.parse(JSON.stringify(s))).bodies.map((b) => b.name).sort()).toEqual([...names].sort())
+  })
+
+  it('repairs a system saved with two bodies of one name', () => {
+    // Before new bodies took free names, adding an Earth to a copy of the Solar
+    // System saved a second Earth, and the Moon under both of them.
+    const copy = duplicateSystem(MILKY_WAY)
+    const earth = copy.bodies.find((b) => b.name === 'Earth')!
+    const moon = copy.bodies.find((b) => b.name === 'Moon')!
+    const saved = { ...copy, bodies: [...copy.bodies, { ...earth, a: 40 }, { ...moon }] }
+
+    const out = sanitizeSystem(JSON.parse(JSON.stringify(saved)))
+    expect(out.bodies).toHaveLength(copy.bodies.length + 1)
+    expect(out.bodies.filter((b) => b.name === 'Moon')).toHaveLength(1)
+    expect(out.bodies.find((b) => b.name === 'Moon')?.orbits).toBe('Earth')
+    expect(out.bodies.find((b) => b.name === 'Earth II')?.a).toBe(40)
+    // And saving it again changes nothing more.
+    expect(sanitizeSystem(JSON.parse(JSON.stringify(out)))).toEqual(out)
+  })
+
+  it('lists a moon once, even under two planets of its name', () => {
+    const planet = { ...MILKY_WAY.bodies.find((b) => b.name === 'Earth')! }
+    const moon = MILKY_WAY.bodies.find((b) => b.name === 'Moon')!
+    expect(sortByDistance([planet, { ...planet, a: 40 }, moon])).toHaveLength(3)
+  })
+})
+
+describe('renameBody', () => {
+  const system = duplicateSystem(MILKY_WAY)
+  const at = (name: string) => system.bodies.findIndex((b) => b.name === name)
+
+  it('takes a planet\'s moons along to its new name', () => {
+    const out = renameBody(system, at('Earth'), 'Terra')
+    expect(out.bodies[at('Earth')].name).toBe('Terra')
+    expect(out.bodies.find((b) => b.name === 'Moon')?.orbits).toBe('Terra')
+    expect(out.bodies.map((b) => b.orbits)).toEqual(
+      system.bodies.map((b) => (b.orbits === 'Earth' ? 'Terra' : b.orbits)),
+    )
+  })
+
+  it('gives a name another body has the next one in its line', () => {
+    // Jupiter's moons go with it, and Saturn keeps its own.
+    const out = renameBody(system, at('Jupiter'), 'Saturn')
+    expect(out.bodies[at('Jupiter')].name).toBe('Saturn II')
+    expect(out.bodies.find((b) => b.name === 'Io')?.orbits).toBe('Saturn II')
+    expect(out.bodies.find((b) => b.name === 'Titan')?.orbits).toBe('Saturn')
+  })
+
+  it('keeps the old name for an empty one, and trims what it keeps', () => {
+    expect(renameBody(system, at('Earth'), '   ')).toBe(system)
+    expect(renameBody(system, at('Earth'), '  Terra  ').bodies[at('Earth')].name).toBe('Terra')
+    expect(renameBody(system, at('Earth'), 'x'.repeat(60)).bodies[at('Earth')].name).toHaveLength(40)
   })
 })
 
