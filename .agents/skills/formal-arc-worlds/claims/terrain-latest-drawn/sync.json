@@ -1,0 +1,11 @@
+{
+  "commit": "5abd7a5",
+  "uncommitted": true,
+  "covered": {
+    "src/engine/v2/client.ts": "442df577f39f1bc1d8471420c24d37b1053c04f4421a21eb692d75f142bde5a6",
+    "src/engine/v2/protocol.ts": "119032b976adfb401a5bb6930578786af2b7a4d12acb7f4c09cfc2253785d74f",
+    "src/engine/v2/worker.ts": "d4c6dd8907c0d4b0bdd935dc80ead9dda5651b6405ead1d009199faca2888747",
+    "src/engine/viewport.ts": "e8bc872c0d0a83f14256ecec8c562bb6fcc4eed0780a488eee10229bf47ca7e4"
+  },
+  "claim": "9dea3e8341686872e2d25e39ec4393bd9decbc377dc1097f5b497e648b6d4063"
+}

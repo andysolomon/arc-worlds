@@ -2054,3 +2054,47 @@ VERIFICATION
 NOT DONE
 - A world a doubled list already cut when it was saved past 24 bodies is not
   in the stored data, so it cannot be brought back.
+
+2026-12-20 Terrain worker liveness check (phase 35)
+
+DONE
+- TLA+ model of V2TerrainClient, the v2 terrain worker and the messages
+  between them, with pauses, a view taken down and a worker crash:
+  .agents/skills/formal-arc-worlds/claims/terrain-latest-drawn. Its bridge
+  runs the real client.ts and worker.ts along walks that take every step of
+  the model, with terrain generation stood in for.
+- NeverStale holds in all 71,842 states: no view draws terrain from a request
+  it replaced.
+- LatestDrawn is recorded as a finding. A focused request arriving while a
+  preview is made cancels the preview in the worker (enqueue); the client
+  clears the slot on the unasked-for cancellation (receive) and never asks
+  again. With the client re-asking in that case, the model holds in all
+  97,708 states of the same bounds: this is the only way the promise breaks
+  there.
+
+VERIFICATION
+- formal.mjs verify terrain-latest-drawn: bridge agrees on 2,024,463
+  comparisons; 9 deliberate mistakes caught (1 in the model, 8 in the code).
+- An unlisted mistake (the client clearing a slot on any cancellation) made
+  verify fail.
+
+FIX
+- V2TerrainClient.receive sends the request again when a cancellation it did
+  not ask for arrives while the page is awake. The client clears `active`
+  before every cancel it sends, so a cancellation that matches `active` is
+  always the worker's own pre-emption.
+- Unit tests in client.test.ts: a preview dropped for a focused world is asked
+  for again and drawn; cancellations the client asked for, and those that
+  arrive after a pause, start nothing.
+- The model's ReceiveCancelled asks again too. The finding is gone from the
+  claim; two breaks (one in the model, one in the code) show that the promise
+  depends on the new request.
+- formal.mjs verify terrain-latest-drawn: NeverStale holds in all 97,708
+  states, LatestDrawn holds on every run, the bridge agrees on 2,904,186
+  comparisons, and all 11 breaks are caught. Synced.
+- bun run typecheck, lint and test pass (254 tests).
+
+NOT DONE
+- The app was not driven: the viewport cancels previews before asking for a
+  single world and the other way round, so it did not reach the bug before
+  the fix either.

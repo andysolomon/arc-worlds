@@ -85,6 +85,42 @@ describe('V2TerrainClient', () => {
     expect(artifacts).toHaveLength(1)
   })
 
+  it('asks again for a preview the worker dropped for a focused world', () => {
+    const worker = new FakeWorker()
+    const artifacts: V2WorkerResponse[] = []
+    const client = new V2TerrainClient({
+      createWorker: () => worker,
+      onArtifact: (artifact) => artifacts.push(artifact),
+    })
+
+    const preview = client.request('preview:0', flatInput)
+    const focused = client.request('single:detailed', { ...flatInput, priority: 'focused' })
+    worker.emit({ type: 'cancelled', protocol: V2_WORKER_PROTOCOL, id: preview, slot: 'preview:0' })
+    worker.emit(flatResponse(focused, 'single:detailed'))
+
+    const renders = worker.messages.filter((message) => (message as { type: string }).type === 'render')
+    expect(renders).toHaveLength(3)
+    const retry = (renders[2] as { id: number; slot: string })
+    expect(retry.slot).toBe('preview:0')
+    worker.emit(flatResponse(retry.id, 'preview:0'))
+    expect(artifacts.map((artifact) => artifact.slot)).toEqual(['single:detailed', 'preview:0'])
+  })
+
+  it('does not ask again for work the client cancelled itself', () => {
+    const worker = new FakeWorker()
+    const client = new V2TerrainClient({ createWorker: () => worker, onArtifact: vi.fn() })
+
+    const preview = client.request('preview:0', flatInput)
+    client.cancel('preview:0')
+    worker.emit({ type: 'cancelled', protocol: V2_WORKER_PROTOCOL, id: preview, slot: 'preview:0' })
+    client.request('preview:1', flatInput)
+    client.setSuspended(true)
+    worker.emit({ type: 'cancelled', protocol: V2_WORKER_PROTOCOL, id: preview + 1, slot: 'preview:1' })
+
+    expect(worker.messages.map((message) => (message as { type: string }).type))
+      .toEqual(['render', 'cancel', 'render', 'cancel', 'suspend'])
+  })
+
   it('starts no work while suspended, redispatches on resume, and disposes', () => {
     const worker = new FakeWorker()
     const client = new V2TerrainClient({ createWorker: () => worker, onArtifact: vi.fn() })
