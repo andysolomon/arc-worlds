@@ -867,3 +867,21 @@ Walking, weather and clouds that move are not part of this.
 - [x] Fit long world names to the Observe column without breaking a word.
 - [x] Cover layouts, gliding and recovery with browser tests
       (`e2e/devices.spec.ts`).
+
+### 34. Property checks on system edits (2026-12-20)
+
+- [x] Check with fast-check that every system edit changes only the body it
+      names and leaves each moon with one planet that is really there
+      (`src/lib/system-edits.property.test.ts`, claim `moons-attached-once` in
+      the local `formal-arc-worlds` skill).
+- [x] Fix the finding: `addWorld` kept a name already in the system, after
+      which every re-sort doubled that name's moons and a save past 24 bodies
+      dropped a world. `addWorld` and `addMoon` now take the next free name in
+      the line (Earth, then Earth II), as `duplicateBody` already did, sized to
+      fit the 40 characters a saved system keeps.
+- [x] Repair systems saved before the fix that already hold two bodies of one
+      name: `sanitizeSystem` drops exact copies and gives a remaining twin the
+      next free name, and `sortByDistance` lists each moon once.
+- [x] Stop a rename in the Systems panel from making a twin: `renameBody`
+      takes a free name and carries a planet's moons to it, and the name field
+      commits when it is left or Enter is pressed.

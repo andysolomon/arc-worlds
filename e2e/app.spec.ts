@@ -1039,6 +1039,36 @@ test('you can give a world of your own a moon', async ({ page }) => {
   await expect(page.getByText(/radii/)).toHaveCount(0)
 })
 
+test('renaming a planet keeps its moons, and never takes another world\'s name', async ({ page }) => {
+  await page.goto('/')
+  await openSystems(page)
+  await page.getByRole('button', { name: 'New, empty' }).click()
+  await page.getByRole('button', { name: 'Amber giant', exact: true }).click()
+  const name = await page.getByLabel('Name of world 1').inputValue()
+  await page.getByRole('button', { name: `Add a moon to ${name}` }).click()
+  await expect(page.getByLabel('Name of world 2')).toBeVisible()
+  const moonName = await page.getByLabel('Name of world 2').inputValue()
+  await page.getByRole('button', { name: 'Amber giant', exact: true }).click()
+  await expect(page.getByLabel('Name of world 3')).toBeVisible()
+  const other = await page.getByLabel('Name of world 3').inputValue()
+
+  // A name is kept when the field is left: typing through another world's
+  // name on the way to a longer one never makes a twin.
+  const planet = page.getByLabel('Name of world 1')
+  await planet.fill('Halcyon')
+  await planet.press('Enter')
+  await expect(planet).toHaveValue('Halcyon')
+  await expect(page.getByLabel(`What ${moonName} orbits`)).toHaveValue('Halcyon')
+
+  // Another world's name takes the next one in its line instead.
+  await planet.fill(other)
+  await planet.press('Enter')
+  await expect(planet).not.toHaveValue(other)
+  await expect(page.getByLabel('Name of world 3')).toHaveValue(other)
+  const renamed = await planet.inputValue()
+  await expect(page.getByLabel(`What ${moonName} orbits`)).toHaveValue(renamed)
+})
+
 test('display choices survive a reload', async ({ page }) => {
   await page.goto('/')
   await toggleDisplay(page, 'Orbit paths')

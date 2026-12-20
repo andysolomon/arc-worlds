@@ -1,0 +1,220 @@
+{
+  "kind": "command",
+  "promise": "Every edit to a system adds, removes or changes only the body it names, and leaves each moon orbiting one planet that is really there: one press of Add moon adds one moon, and removing a planet frees its own moons and no one else's.",
+  "harm": "A person's system quietly gains moons and planets they never made, or loses a planet's moons to the star, and that wrong system is what gets saved and shared.",
+  "run": [
+    "./check.mjs"
+  ],
+  "properties": [
+    "moon_orbits_a_planet",
+    "edit_changes_only_its_body",
+    "names_stay_distinct",
+    "reopening_repairs_twins"
+  ],
+  "bounds": "No failure in 4,000 generated systems for each property, seed 7 (the suite itself runs 2,000): an empty system, a rolled one, a catalogue system, the editable copy the panel's Duplicate makes of one, or such a copy as the code before the fix saved it with a second planet under one planet's name, reopened; then up to 20 edits drawn from add a world, roll a world, add a moon, re-parent, remove, duplicate, move an orbit, rename, and save and reopen. edit_changes_only_its_body is checked on every edit that leaves each body with a name of its own; an edit that gives two bodies one name is names_stay_distinct's, so between them every edit is checked.",
+  "assumptions": [
+    "Remove, re-parent, duplicate and rename are only offered on an editable (custom) system, as the Systems panel shows its body cards under `editable &&` (src/components/SystemsPanel.tsx). On a catalogue system the generator treats them as no edit.",
+    "Saving and reopening is sanitizeSystem of the system's JSON, which is what api/systems stores and what App.tsx does when it opens a saved or shared system. The network and the database are not run.",
+    "A world added from the sculptor or the gallery can carry any name, including one already in the system: visiting a body opens it in the sculptor under its own name, and the same saved world can be added twice.",
+    "Names are drawn from a small pool, which includes one of the full 40 characters a saved system keeps, and rolled worlds from 41 seeds, so that names repeat often. Any name works the same way, since the code compares names only with ===, after trimming and cutting at 40 characters.",
+    "A rename is renameBody, called with whatever the name field holds when it is left or Enter is pressed (NameInput in src/components/SystemsPanel.tsx). The component itself is not run here; e2e/app.spec.ts drives it once.",
+    "A system saved before the fix is modelled as the code then saved one: a catalogue copy, a second planet further out under one planet's name, and that planet's moons listed again after it."
+  ],
+  "notCovered": [
+    "Systems saved before the fix whose twin was not added the way addWorld added it, or that lost a world when the doubled list passed 24 bodies: that world was cut when the system was saved, and is not in the data to repair.",
+    "Changing the star (retime), which re-derives every body's year, moons' included, from the star.",
+    "Sizes, tilt, eccentricity and years. Saving clamps a radius to at least 0.15, so Enceladus in a saved copy of the Solar System reopens larger.",
+    "Systems that arrive as hand-written JSON rather than from these edits, such as a payload with a moon naming a planet that is not there.",
+    "No break is written in sortByDistance. Leaving a moon out of its place only moves it to the end, since the function appends whatever it did not place, and order is not part of this promise. Listing a moon under two planets of its name would show only if two bodies shared a name, and reopening now gives every body a name of its own before it sorts."
+  ],
+  "map": [
+    {
+      "model": "add a world",
+      "code": "src/lib/systems.ts",
+      "anchor": "export function addWorld(def: SystemDef, name: string, params: PlanetParams): SystemDef {"
+    },
+    {
+      "model": "roll a world",
+      "code": "src/lib/systems.ts",
+      "anchor": "export function addRolledWorld(def: SystemDef, preset?: PresetKey, seed?: number): SystemDef {"
+    },
+    {
+      "model": "add a moon",
+      "code": "src/lib/systems.ts",
+      "anchor": "export function addMoon("
+    },
+    {
+      "model": "re-parent",
+      "code": "src/lib/systems.ts",
+      "anchor": "export function setParent(def: SystemDef, index: number, parentName: string): SystemDef {"
+    },
+    {
+      "model": "remove",
+      "code": "src/lib/systems.ts",
+      "anchor": "export function removeBodyAt(def: SystemDef, index: number): SystemDef {"
+    },
+    {
+      "model": "duplicate",
+      "code": "src/lib/systems.ts",
+      "anchor": "export function duplicateBody(def: SystemDef, index: number): SystemDef {"
+    },
+    {
+      "model": "a free name for a new body",
+      "code": "src/lib/systems.ts",
+      "anchor": "function freeName(name: string, taken: Set<string>): string {"
+    },
+    {
+      "model": "move an orbit",
+      "code": "src/lib/orbit-edit.ts",
+      "anchor": "export function moveOrbit(system: SystemDef, index: number, distance: number): SystemDef {"
+    },
+    {
+      "model": "save and reopen",
+      "code": "src/lib/systems.ts",
+      "anchor": "export function sanitizeSystem(input: unknown): SystemDef {"
+    },
+    {
+      "model": "rename",
+      "code": "src/lib/systems.ts",
+      "anchor": "export function renameBody(def: SystemDef, index: number, name: string): SystemDef {"
+    },
+    {
+      "model": "repairing twins on reopen",
+      "code": "src/lib/systems.ts",
+      "anchor": "function distinctBodies(bodies: SystemBody[]): SystemBody[] {"
+    },
+    {
+      "model": "the order bodies are listed in, moons under their planet",
+      "code": "src/lib/systems.ts",
+      "anchor": "export function sortByDistance(bodies: SystemBody[]): SystemBody[] {"
+    },
+    {
+      "model": "copying a read-only system before an edit",
+      "code": "src/lib/systems.ts",
+      "anchor": "export function editableCopy(def: SystemDef): SystemDef {"
+    },
+    {
+      "model": "the panel's Duplicate, as a start",
+      "code": "src/lib/systems.ts",
+      "anchor": "export function duplicateSystem(def: SystemDef, name?: string): SystemDef {"
+    },
+    {
+      "model": "the properties and the generator",
+      "code": "src/lib/system-edits.property.test.ts",
+      "anchor": "function editChangesOnlyItsBody(steps: Step[]): string | null {"
+    }
+  ],
+  "covers": [
+    "src/data/systems.ts",
+    "src/lib/params.ts",
+    "src/engine/types.ts",
+    "package.json"
+  ],
+  "breaks": [
+    {
+      "name": "removing a planet leaves its moons orbiting it",
+      "in": "src/lib/systems.ts",
+      "find": "if (b.orbits !== gone.name) return b",
+      "replace": "if (b) return b",
+      "fails": "run"
+    },
+    {
+      "name": "a moon can be chosen as another body's planet",
+      "in": "src/lib/systems.ts",
+      "find": "if (!parent || parent === b || parent.orbits) return def",
+      "replace": "if (!parent || parent === b) return def",
+      "fails": "run"
+    },
+    {
+      "name": "moving a moon back to the star keeps its old planet",
+      "in": "src/lib/systems.ts",
+      "find": "const { orbits: _drop, ...rest } = x",
+      "replace": "const rest = x",
+      "fails": "run"
+    },
+    {
+      "name": "a planet that has moons can be made a moon",
+      "in": "src/lib/systems.ts",
+      "find": "if (def.bodies.some((x) => x.orbits === b.name)) return def",
+      "replace": "",
+      "fails": "run"
+    },
+    {
+      "name": "a moon can be given a moon",
+      "in": "src/lib/systems.ts",
+      "find": "if (!parent || parent.orbits || !hasRoom(s)) return def",
+      "replace": "if (!parent || !hasRoom(s)) return def",
+      "fails": "run"
+    },
+    {
+      "name": "reopening a saved system forgets what each moon orbits",
+      "in": "src/lib/systems.ts",
+      "find": "...(orbits ? { orbits } : null),",
+      "replace": "",
+      "fails": "run"
+    },
+    {
+      "name": "moving an orbit edits the system in place",
+      "in": "src/lib/orbit-edit.ts",
+      "find": "bodies: copy.bodies.map((b, i) => (i === index ? { ...b, a, period: periodFor(a, copy.star.mass) } : b)),",
+      "replace": "bodies: Object.assign(copy.bodies, { [index]: { ...body, a, period: periodFor(a, copy.star.mass) } }),",
+      "fails": "run"
+    },
+    {
+      "name": "a world added under a taken name keeps it",
+      "in": "src/lib/systems.ts",
+      "find": "freeName(text(name, 'Untitled world', NAME_MAX), taken)",
+      "replace": "text(name, 'Untitled world', NAME_MAX)",
+      "fails": "run"
+    },
+    {
+      "name": "a new moon keeps a name that is already taken",
+      "in": "src/lib/systems.ts",
+      "find": "...bodyFromWorld(freeName(name, new Set(s.bodies.map((b) => b.name))), params, a, s.star.mass),",
+      "replace": "...bodyFromWorld(name, params, a, s.star.mass),",
+      "fails": "run"
+    },
+    {
+      "name": "a duplicate keeps the original's name",
+      "in": "src/lib/systems.ts",
+      "find": "name: freeName(b.name, new Set(def.bodies.map((x) => x.name))),",
+      "replace": "name: b.name,",
+      "fails": "run"
+    },
+    {
+      "name": "a numeral takes a long name past what saving keeps",
+      "in": "src/lib/systems.ts",
+      "find": "${base.slice(0, NAME_MAX - r.length - 1).trimEnd()} ${r}",
+      "replace": "${base} ${r}",
+      "fails": "run"
+    },
+    {
+      "name": "a renamed planet leaves its moons behind",
+      "in": "src/lib/systems.ts",
+      "find": "k === index ? { ...x, name: next } : x.orbits === b.name ? { ...x, orbits: next } : x),",
+      "replace": "k === index ? { ...x, name: next } : x),",
+      "fails": "run"
+    },
+    {
+      "name": "a body can be renamed to another body's name",
+      "in": "src/lib/systems.ts",
+      "find": "const next = freeName(text(name, b.name, NAME_MAX), others)",
+      "replace": "const next = text(name, b.name, NAME_MAX)",
+      "fails": "run"
+    },
+    {
+      "name": "reopening keeps a saved system's twin names",
+      "in": "src/lib/systems.ts",
+      "find": "const bodies = distinctBodies(list.map((b, i) => sanitizeBody(b, i, star.mass)))",
+      "replace": "const bodies = list.map((b, i) => sanitizeBody(b, i, star.mass))",
+      "fails": "run"
+    },
+    {
+      "name": "reopening keeps both copies of a doubled moon",
+      "in": "src/lib/systems.ts",
+      "find": "    if (seen.has(key)) continue\n",
+      "replace": "",
+      "fails": "run"
+    }
+  ]
+}

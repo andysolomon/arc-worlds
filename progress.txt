@@ -1982,3 +1982,75 @@ NOT DONE
 DELIVERY
 - Phases 32 and 33 ship together from branch
   t3/remove-scanning-enhance-land-fidelity, merged once its checks pass.
+
+2026-12-20 Property checks on system edits (phase 34)
+
+DONE
+- Added fast-check (dev dependency) and src/lib/system-edits.property.test.ts:
+  generated systems (empty, rolled, catalogue, and the panel's copy of one)
+  run through up to 20 real edits each, checking that each moon orbits a
+  planet that is there and that an edit changes only the body it names.
+- Added the claim moons-attached-once to a local formal-arc-worlds skill
+  (.agents/ is gitignored, so it is not committed).
+
+FOUND
+- addWorld keeps a name that a body in the system already has. sortByDistance
+  then lists each moon under every planet of that name, and every edit and
+  save re-sorts: adding a world named Earth to a copy of the Solar System adds
+  a second Moon, a seven-body system grows to 46 bodies after four saves, and
+  saving a system past 24 bodies drops a world. Fixed the same day (below).
+- Saving clamps a body's radius to at least 0.15, so Enceladus in a saved copy
+  of the Solar System reopens larger. Outside the claim; not changed.
+
+VERIFICATION
+- 2,000 generated systems per property, seed 7. Seven deliberate code
+  mistakes, each caught by a normal run.
+- Typecheck, lint, unit tests: 242 passed, 3 expected failures.
+
+NOT DONE
+- Renaming a body in the Systems panel and changing the star are not covered.
+
+2026-12-20 Unique body names (phase 34, continued)
+
+DONE
+- addWorld and addMoon give a new body the next free name in its line (Earth,
+  then Earth II), through the same helper duplicateBody uses. The numerals now
+  run to XXV, one per body a full system holds, and the base is shortened so a
+  numbered name fits the 40 characters a saved system keeps.
+- Regression tests in src/lib/systems.test.ts; the property tests no longer
+  mark a known bug, and the claim records no finding.
+
+VERIFICATION
+- Property checks: no failure in 4,000 generated systems per property, seed 7,
+  and on seeds 1 to 3; eleven deliberate code mistakes each caught.
+- Typecheck, lint, unit tests: 246 passed. e2e/app.spec.ts: 46 passed.
+
+NOT DONE
+- Systems saved before the fix may already hold two bodies of one name; nothing
+  repairs them. Renaming a body in the Systems panel can still make a twin.
+
+2026-12-20 Repairing saved twins, and renames (phase 34, continued)
+
+DONE
+- sanitizeSystem repairs a system saved before the fix: a body identical to
+  one before it (a doubled moon) goes, and a remaining twin takes the next
+  free name; the moons of the shared name stay with the first, inner planet.
+  sortByDistance lists each moon once even under two planets of one name.
+- renameBody renames a body, takes a free name when the one typed is taken,
+  keeps the old name for an empty one, and moves a planet's moons to the new
+  name. The Systems panel's name field commits on leaving it or on Enter, so
+  typing through another world's name never makes a twin for a moment.
+- Property checks gain rename as an edit, a start that reopens a system saved
+  the way the old code saved one, and a fourth property,
+  reopening_repairs_twins. Four more deliberate mistakes in the claim.
+- Unit tests for the repair, the sort and renameBody; an e2e test for renaming
+  a planet with a moon.
+
+VERIFICATION
+- Property checks: no failure in 4,000 generated systems per property, seed 7;
+  all 15 deliberate code mistakes caught.
+- Typecheck, lint, unit tests: 252 passed. e2e/app.spec.ts: 47 passed.
+
+NOT DONE
+- A world a doubled list already cut when it was saved past 24 bodies is not
+  in the stored data, so it cannot be brought back.

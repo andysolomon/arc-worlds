@@ -1,0 +1,14 @@
+{
+  "commit": "2471eb9",
+  "uncommitted": true,
+  "covered": {
+    "package.json": "1b26c7a9da64b1c65ad3012768c2b9afb7262c180295b09d836e2fc3f939c973",
+    "src/data/systems.ts": "e83f5e579da20280f7c869ebb1f918d2c720f90162b07bfcc670d95e1b660bdb",
+    "src/engine/types.ts": "6cc33783711c14bbbbba579a9e07950eba2580ae564eab8dbb73e31c8c5a57fb",
+    "src/lib/orbit-edit.ts": "03762393a5c4f58718f068bd68efbf06f4558371a41e9d5b0a136f84edecf8b1",
+    "src/lib/params.ts": "d2179f342e37ceb8e5e69eea2818485c2dcab725fcf9552210ed02378c07bf64",
+    "src/lib/system-edits.property.test.ts": "532c229d9fa2dd0822ad94be7e6cefc61a044758bcf25f26d9a324673c52ebdb",
+    "src/lib/systems.ts": "54ee9c566a74d60fdfac293384497828c5d857aa798e418fa34acfa78d4ec920"
+  },
+  "claim": "03f7e731fa6dd4f000742ee10fed6557914ec4d640eeb2b11890cef08d2d56be"
+}

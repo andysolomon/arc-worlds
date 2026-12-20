@@ -30,6 +30,8 @@ export const A_SAT_MIN = 0.0001
 export const A_MAX = 90
 export const MASS_MIN = 0.08
 export const MASS_MAX = 3
+/** The longest body name a system keeps; saving cuts anything longer. */
+const NAME_MAX = 40
 
 const num = (v: unknown, lo: number, hi: number, fallback: number) =>
   typeof v === 'number' && !Number.isNaN(v) ? Math.min(hi, Math.max(lo, v)) : fallback
@@ -87,11 +89,11 @@ function sanitizeBody(input: unknown, index: number, mass: number): SystemBody {
   const params = sanitize(b.params)
   // A satellite's distance is measured from its planet, not the star, so it
   // sits far below the floor an ordinary orbit has to clear.
-  const orbits = typeof b.orbits === 'string' ? text(b.orbits, '', 40) : ''
+  const orbits = typeof b.orbits === 'string' ? text(b.orbits, '', NAME_MAX) : ''
   const a = num(b.a, orbits ? A_SAT_MIN : A_MIN, A_MAX, 0.4 + index * 0.9)
 
   return {
-    name: text(b.name, `Body ${index + 1}`, 40),
+    name: text(b.name, `Body ${index + 1}`, NAME_MAX),
     a,
     ...(orbits ? { orbits } : null),
     // The period is never taken from the client: it is a consequence of the
@@ -137,7 +139,7 @@ export function sanitizeSystem(input: unknown): SystemDef {
   )
 
   const list = Array.isArray(raw.bodies) ? raw.bodies.slice(0, MAX_BODIES) : []
-  const bodies = list.map((b, i) => sanitizeBody(b, i, star.mass))
+  const bodies = distinctBodies(list.map((b, i) => sanitizeBody(b, i, star.mass)))
 
   return {
     id: text(raw.id, 'custom', 64).replace(/[^A-Za-z0-9_-]/g, '') || 'custom',
@@ -147,6 +149,38 @@ export function sanitizeSystem(input: unknown): SystemDef {
     star,
     bodies: sortByDistance(bodies),
   }
+}
+
+/**
+ * A body finds its planet by name, so each name must belong to one body.
+ *
+ * Systems saved before every new body took a free name can hold two bodies of
+ * one name, and the sort then listed that name's moons under both, so each
+ * save copied them again. A body identical in every field to one before it is
+ * such a copy, and goes. A twin left after that takes the next free name, and
+ * the moons of the shared name stay with the first: the inner one, which was
+ * there before the twin was added further out.
+ */
+function distinctBodies(bodies: SystemBody[]): SystemBody[] {
+  const seen = new Set<string>()
+  const taken = new Set(bodies.map((b) => b.name))
+  const kept = new Set<string>()
+  const out: SystemBody[] = []
+  for (const b of bodies) {
+    const key = JSON.stringify(b)
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (!kept.has(b.name)) {
+      kept.add(b.name)
+      out.push(b)
+      continue
+    }
+    const name = freeName(b.name, taken)
+    taken.add(name)
+    kept.add(name)
+    out.push({ ...b, name })
+  }
+  return out
 }
 
 /* --- editing ------------------------------------------------------------- */
@@ -162,7 +196,9 @@ export function sortByDistance(bodies: SystemBody[]): SystemBody[] {
   const out: SystemBody[] = []
   for (const p of planets) {
     out.push(p)
-    out.push(...bodies.filter((b) => b.orbits === p.name).sort((x, y) => x.a - y.a))
+    // Each moon once, under the first planet of its name, even if a system
+    // somehow holds two: listing it under both copied it on every save.
+    out.push(...bodies.filter((b) => b.orbits === p.name && !out.includes(b)).sort((x, y) => x.a - y.a))
   }
   // Anything naming a parent that is not here keeps its place rather than
   // vanishing; it simply orbits the star like everything else.
@@ -348,11 +384,17 @@ export function worldInSystem(def: SystemDef, params: PlanetParams): boolean {
   return def.bodies.some((b) => serialize(sanitize(b.params)) === id)
 }
 
+/**
+ * A name already in the system becomes the next in its line, as a duplicate's
+ * does: bodies find their planet by name, so two of one name would share each
+ * other's moons, and every re-sort would list those moons under both.
+ */
 export function addWorld(def: SystemDef, name: string, params: PlanetParams): SystemDef {
   const s = editableCopy(def)
   if (!hasRoom(s)) return def
   const world = { ...params }
-  const body = bodyFromWorld(text(name, 'Untitled world', 40), world, nextDistance(s), s.star.mass)
+  const taken = new Set(s.bodies.map((b) => b.name))
+  const body = bodyFromWorld(freeName(text(name, 'Untitled world', NAME_MAX), taken), world, nextDistance(s), s.star.mass)
   return { ...s, bodies: sortByDistance([...s.bodies, body]) }
 }
 
@@ -389,7 +431,7 @@ export function addMoon(
   const gas = isGasBody(parent)
 
   const body: SystemBody = {
-    ...bodyFromWorld(name, params, a, s.star.mass),
+    ...bodyFromWorld(freeName(name, new Set(s.bodies.map((b) => b.name))), params, a, s.star.mass),
     period: satPeriodFor(a, parent.radius, gas),
     radius: Math.max(0.15, parent.radius * 0.27),
     orbits: parent.name,
@@ -454,6 +496,24 @@ export function setParent(def: SystemDef, index: number, parentName: string): Sy
 }
 
 /**
+ * Rename a body, and take its moons with it: they find their planet by name.
+ * A name another body already has takes the next free one in its line, as a
+ * new body's does, and an empty one keeps the old name.
+ */
+export function renameBody(def: SystemDef, index: number, name: string): SystemDef {
+  const b = def.bodies[index]
+  if (!b) return def
+  const others = new Set(def.bodies.filter((_, k) => k !== index).map((x) => x.name))
+  const next = freeName(text(name, b.name, NAME_MAX), others)
+  if (next === b.name) return def
+  return {
+    ...def,
+    bodies: def.bodies.map((x, k) =>
+      k === index ? { ...x, name: next } : x.orbits === b.name ? { ...x, orbits: next } : x),
+  }
+}
+
+/**
  * Remove a body, returning anything that orbited it to the star rather than
  * leaving it pointing at a planet that is no longer there.
  */
@@ -475,25 +535,34 @@ export function addRolledWorld(def: SystemDef, preset?: PresetKey, seed?: number
   return addWorld(def, name, params)
 }
 
-/** The regnal suffixes world names already carry, in order. */
-const REGNAL = ['II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
+/**
+ * The regnal suffixes world names carry, in order: one for every body a full
+ * system can hold, so a line never runs out of names.
+ */
+const REGNAL = [
+  'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII',
+  'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX', 'XXI', 'XXII', 'XXIII', 'XXIV', 'XXV',
+]
 const REGNAL_SUFFIX = new RegExp(` (?:${REGNAL.join('|')})$`)
 
 /**
- * The next name in a line: Mirabelle, then Mirabelle II, then Mirabelle III.
+ * A name no body in the system has yet: the name itself when it is free, or
+ * else the next in its line — Mirabelle, then Mirabelle II, then Mirabelle III.
  *
  * Names here already come with regnal suffixes now and then, so a copy reads
  * as another world in the same family rather than as “Mirabelle (copy)”. The
  * search starts after the suffix the world already carries — a copy of
  * Wimpond III is Wimpond IV — and only wraps back to the start of the line if
- * everything above is taken.
+ * everything above is taken. The name is shortened to make room for its
+ * numeral, because saving cuts names at NAME_MAX and would make it a twin again.
  */
-function nextInLine(name: string, taken: Set<string>): string {
+function freeName(name: string, taken: Set<string>): string {
+  if (!taken.has(name)) return name
   const base = name.replace(REGNAL_SUFFIX, '')
   const at = REGNAL.indexOf(name.slice(base.length + 1))
   return [...REGNAL.slice(at + 1), ...REGNAL]
-    .map((r) => `${base} ${r}`)
-    .find((n) => !taken.has(n)) ?? base
+    .map((r) => `${base.slice(0, NAME_MAX - r.length - 1).trimEnd()} ${r}`)
+    .find((n) => !taken.has(n)) ?? name
 }
 
 /**
@@ -506,7 +575,7 @@ export function duplicateBody(def: SystemDef, index: number): SystemDef {
   const a = nextDistance(def)
   const copy: SystemBody = {
     ...b,
-    name: nextInLine(b.name, new Set(def.bodies.map((x) => x.name))),
+    name: freeName(b.name, new Set(def.bodies.map((x) => x.name))),
     a,
     period: periodFor(a, def.star.mass),
     params: { ...b.params },
