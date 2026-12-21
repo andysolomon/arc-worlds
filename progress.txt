@@ -2098,3 +2098,44 @@ NOT DONE
 - The app was not driven: the viewport cancels previews before asking for a
   single world and the other way round, so it did not reach the bug before
   the fix either.
+
+2026-12-20 Saved world round-trip check (phase 36)
+
+DONE
+- Property tests in src/lib/world-save.property.test.ts: worlds made the way
+  the editor makes them (new, world type, visited system body, real world,
+  clone, deep-time branch, saved payload; then up to 20 edits from every
+  Sculpt control, the Seed field, the brush and the Name field), saved and
+  reopened as the draft, a share link, the gallery or the copy on this device.
+  The link and gallery run the real api.ts calls and api/worlds handlers with
+  a stand-in database. Claim world-reopens-as-saved in
+  .agents/skills/formal-arc-worlds, with check.mjs.
+- Seven properties, all holding on 4,000 cases each, seed 7: every world
+  reopens looking the same and under its name; any saved JSON opens; a world
+  opened once reopens unchanged; and an opened payload holds nothing out of
+  range, no texture the app does not ship and no colour that is not one.
+- The check found five bugs, all fixed:
+  - the Seed field took seeds of a million or more, which reopened as other
+    terrain (sanitize keeps the seed modulo 1,000,000). seedFromField now
+    stops at 999,999, and the field shows that limit;
+  - the Name field took names past the 60 characters cleanName keeps, so a
+    link or the gallery reopened them cut. The field stops at 60, and
+    cloneName cuts a clone's name so that " Clone" survives;
+  - sanitize threw on a seed, ringN or moons that is a JSON object Number()
+    cannot convert, so the server answered 500. asNumber reads it as NaN and
+    the default is used;
+  - safeTexture accepted any images2k path. It takes the nine textures in
+    public/images2k (TEXTURES);
+  - ringColor and atmoColor took any number. colourOrNull keeps only
+    0..0xffffff, otherwise null.
+- Each fixed case is a plain example test in world-save.property.test.ts.
+
+VERIFICATION
+- formal.mjs verify world-reopens-as-saved: 28,000 cases of the real code,
+  holds; all 20 breaks caught (the rarest needs about 600 cases). Synced.
+- formal.mjs verify moons-attached-once: holds. Its covered params.ts changed
+  only in how seeds, textures and colours are read, so it was synced too.
+- An unlisted mistake (readStrokes swapping two axes) made verify fail,
+  before the fixes; verify in a fresh clone exited 0.
+- bun run typecheck, lint and test pass (266 tests).
+- Playwright end-to-end suite passes.

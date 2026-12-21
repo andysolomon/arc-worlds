@@ -1,6 +1,6 @@
 import { isGas as gasPalette, PALETTES } from '../engine/palettes'
 import { PRESETS } from '../data/presets'
-import { DEFAULT_PARAMS } from '../lib/params'
+import { DEFAULT_PARAMS, SEED_LIMIT, WORLD_NAME_MAX, seedFromField } from '../lib/params'
 import { Chip, Field, Slider } from './ui'
 import type { PlanetParams, PresetKey, TerrainLayer, TerrainNoiseType } from '../engine/types'
 
@@ -56,6 +56,7 @@ export function SculptPanel({ params: P, name, onName, onParam, onPreset }: Prop
               <input
                 type="text"
                 value={name}
+                maxLength={WORLD_NAME_MAX}
                 onChange={(e) => onName(e.target.value)}
                 aria-label="World name"
               />
@@ -66,8 +67,10 @@ export function SculptPanel({ params: P, name, onName, onParam, onPreset }: Prop
               <input
                 type="number"
                 value={P.seed}
+                min={0}
+                max={SEED_LIMIT - 1}
                 aria-label="Seed"
-                onChange={(e) => onParam('seed', Math.abs(Math.floor(Number(e.target.value))) || 0)}
+                onChange={(e) => onParam('seed', seedFromField(e.target.value))}
               />
             </Field>
           </div>

@@ -33,7 +33,7 @@ import { climateForBody, standaloneClimate, withSystemClimates } from './engine/
 import { parentOf } from './engine/planets'
 import { loadDisplay, nebulaCss, saveDisplay, type DisplayOptions } from './lib/display'
 import type { CatalogWorld } from './lib/catalog'
-import { CURRENT_PARAMS, sanitize } from './lib/params'
+import { CURRENT_PARAMS, cloneName, sanitize } from './lib/params'
 import {
   addMoon,
   addRolledWorld,
@@ -607,7 +607,7 @@ export default function App() {
       texture: null,
       cloudTexture: null,
     })
-    setName(`${sourceName} Clone`)
+    setName(cloneName(sourceName))
     setSavedSlug(null)
     setSelectedBodyIndex(null)
     setWorldLocked(false)
