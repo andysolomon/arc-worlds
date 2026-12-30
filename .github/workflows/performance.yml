@@ -2,6 +2,7 @@ name: Performance
 
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
   schedule:
@@ -39,8 +40,8 @@ jobs:
       - name: Install Playwright browser
         run: bunx playwright install chromium --with-deps
 
-      - name: Build and enforce candidate budgets
-        run: bun run perf:ci
+      - name: Build candidate and enforce bundle size
+        run: bun run build && bun run size:check
 
       - name: Check out pull request base
         if: github.event_name == 'pull_request'
@@ -56,14 +57,41 @@ jobs:
           bun install --frozen-lockfile
           bun run build
 
-      - name: Benchmark pull request base
+      - name: Benchmark candidate vs base (interleaved A-B-B-A)
         if: github.event_name == 'pull_request'
-        run: >
-          bun scripts/run-performance.mjs
-          --project-dir .performance-base
-          --port 4175
-          --runs 3
-          --output .artifacts/performance/baseline.json
+        run: |
+          mkdir -p .artifacts/performance
+          bun scripts/run-performance.mjs --project-dir .performance-base --port 4175 --runs 1 --output .artifacts/performance/base-1.json
+          bun scripts/run-performance.mjs --project-dir . --port 4174 --runs 1 --output .artifacts/performance/cand-1.json
+          bun scripts/run-performance.mjs --project-dir . --port 4174 --runs 1 --output .artifacts/performance/cand-2.json
+          bun scripts/run-performance.mjs --project-dir .performance-base --port 4175 --runs 1 --output .artifacts/performance/base-2.json
+          bun -e '
+            import fs from "node:fs";
+            const merge = (a, b) => {
+              const x = JSON.parse(fs.readFileSync(a, "utf8"));
+              const y = JSON.parse(fs.readFileSync(b, "utf8"));
+              const avg = (u, v) => {
+                if (typeof u === "number" && typeof v === "number") return Number(((u + v) / 2).toFixed(3));
+                if (Array.isArray(u) && Array.isArray(v)) return [...u, ...v];
+                if (u && v && typeof u === "object" && typeof v === "object") {
+                  const out = { ...u };
+                  for (const k of Object.keys(u)) if (k in v) out[k] = avg(u[k], v[k]);
+                  return out;
+                }
+                return v ?? u;
+              };
+              return avg(x, y);
+            };
+            fs.writeFileSync(".artifacts/performance/baseline.json", JSON.stringify(merge(".artifacts/performance/base-1.json", ".artifacts/performance/base-2.json"), null, 2));
+            fs.writeFileSync(".artifacts/performance/results.json", JSON.stringify(merge(".artifacts/performance/cand-1.json", ".artifacts/performance/cand-2.json"), null, 2));
+          '
+
+      - name: Benchmark candidate (non-PR run)
+        if: github.event_name != 'pull_request'
+        run: bun run perf:benchmark
+
+      - name: Enforce candidate budgets
+        run: bun run perf:budget
 
       - name: Reject regressions over ten percent
         if: github.event_name == 'pull_request'
